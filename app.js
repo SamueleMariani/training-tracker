@@ -239,7 +239,38 @@ function getMonday(d) {
   return monday;
 }
 
+// Cookie & Storage Helpers per le preferenze utente (es. vista calendario)
+function setCookie(name, value, days = 365) {
+  const expires = new Date(Date.now() + days * 864e5).toUTCString();
+  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/; SameSite=Lax`;
+}
+
+function getCookie(name) {
+  const matches = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/([\.$?*|{}\(\)\[\]\\\/\+^])/g, '\\$1') + '=([^;]*)'));
+  return matches ? decodeURIComponent(matches[1]) : null;
+}
+
+function getCalendarViewPreference() {
+  const cookieVal = getCookie("tt_calendar_view");
+  if (cookieVal === "week" || cookieVal === "month") return cookieVal;
+  try {
+    const lsVal = localStorage.getItem("tt_calendar_view");
+    if (lsVal === "week" || lsVal === "month") return lsVal;
+  } catch (e) {}
+  return "week"; // Default: vista settimanale
+}
+
+function setCalendarViewPreference(mode) {
+  calendarViewMode = mode;
+  setCookie("tt_calendar_view", mode, 365);
+  try {
+    localStorage.setItem("tt_calendar_view", mode);
+  } catch (e) {}
+}
+
 let currentWeekStart = getMonday(new Date()); // Settimana corrente
+let currentCalendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1); // Mese corrente
+let calendarViewMode = getCalendarViewPreference(); // 'week' | 'month'
 let unsubscribeFirestore = null;
 let editingWorkoutId = null; // ID dell'allenamento attualmente in fase di modifica
 
@@ -271,11 +302,15 @@ const tabCountBadge = document.getElementById("tabCountBadge");
 // Tab Calendario
 const calendarMonthTitle = document.getElementById("calendarMonthTitle");
 const calendarAthleteSubtitle = document.getElementById("calendarAthleteSubtitle");
+const calendarWeekdaysHeader = document.getElementById("calendarWeekdaysHeader");
 const calendarGrid = document.getElementById("calendarGrid");
+const btnViewWeekly = document.getElementById("btnViewWeekly");
+const btnViewMonthly = document.getElementById("btnViewMonthly");
 const btnPrevMonth = document.getElementById("btnPrevMonth");
 const btnNextMonth = document.getElementById("btnNextMonth");
 const btnTodayMonth = document.getElementById("btnTodayMonth");
 const calStatTotal = document.getElementById("calStatTotal");
+const calStatTotalLabel = document.getElementById("calStatTotalLabel");
 const calStatTopCategory = document.getElementById("calStatTopCategory");
 const categoryBreakdownBars = document.getElementById("categoryBreakdownBars");
 const breakdownMonthLabel = document.getElementById("breakdownMonthLabel");
@@ -398,8 +433,8 @@ const toast = document.getElementById("toast");
 
 // --- 6. INIZIALIZZAZIONE ---
 document.addEventListener("DOMContentLoaded", () => {
-  workoutDate.valueAsDate = new Date();
-  if (pagellaDate) pagellaDate.valueAsDate = new Date();
+  workoutDate.value = formatDateToISO(new Date());
+  if (pagellaDate) pagellaDate.value = formatDateToISO(new Date());
 
   loadLocalState();
   renderCategoryChips();
@@ -1173,10 +1208,27 @@ function getVisibleWorkouts() {
   });
 }
 
-// --- 13. TAB 1: PANORAMICA SETTIMANALE (CALENDARIO A SETTIMANE) ---
+// --- 13. TAB 1: PANORAMICA (CALENDARIO SETTIMANALE / MENSILE) ---
 function renderCalendar() {
   if (!calendarGrid) return;
+
+  // Sincronizza stato visivo bottoni toggle
+  if (btnViewWeekly) btnViewWeekly.classList.toggle("active", calendarViewMode === "week");
+  if (btnViewMonthly) btnViewMonthly.classList.toggle("active", calendarViewMode === "month");
+
+  if (calendarViewMode === "month") {
+    renderCalendarMonth();
+  } else {
+    renderCalendarWeek();
+  }
+}
+
+// Vista Settimanale (Microciclo)
+function renderCalendarWeek() {
+  if (!calendarGrid) return;
   calendarGrid.innerHTML = "";
+  calendarGrid.className = "calendar-grid week-view-grid";
+  if (calendarWeekdaysHeader) calendarWeekdaysHeader.classList.add("hidden");
 
   const monthNames = [
     "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno",
@@ -1208,8 +1260,10 @@ function renderCalendar() {
     weekTitleText = `${monday.getDate()} ${shortMonthNames[monday.getMonth()]} ${monday.getFullYear()} - ${sunday.getDate()} ${shortMonthNames[sunday.getMonth()]} ${sunday.getFullYear()}`;
   }
 
-  calendarMonthTitle.textContent = weekTitleText;
-  breakdownMonthLabel.textContent = `Settimana ${monday.getDate()} ${shortMonthNames[monday.getMonth()]} - ${sunday.getDate()} ${shortMonthNames[sunday.getMonth()]}`;
+  if (calendarMonthTitle) calendarMonthTitle.textContent = weekTitleText;
+  if (calendarAthleteSubtitle) calendarAthleteSubtitle.textContent = "Microciclo Settimanale";
+  if (calStatTotalLabel) calStatTotalLabel.textContent = "Sedute Settimana";
+  if (breakdownMonthLabel) breakdownMonthLabel.textContent = `Settimana ${monday.getDate()} ${shortMonthNames[monday.getMonth()]} - ${sunday.getDate()} ${shortMonthNames[sunday.getMonth()]}`;
 
   const today = new Date();
   const todayStr = formatDateToISO(today);
@@ -1244,7 +1298,7 @@ function renderCalendar() {
     calendarGrid.appendChild(cell);
   });
 
-  calStatTotal.textContent = weeklyWorkoutsCount;
+  if (calStatTotal) calStatTotal.textContent = weeklyWorkoutsCount;
 
   let topCatId = "-";
   let maxCount = 0;
@@ -1255,7 +1309,7 @@ function renderCalendar() {
     }
   }
   const topCatObj = CATEGORIES[topCatId];
-  calStatTopCategory.textContent = topCatObj ? `${topCatObj.icon} ${topCatObj.label}` : "Nessuna";
+  if (calStatTopCategory) calStatTopCategory.textContent = topCatObj ? `${topCatObj.icon} ${topCatObj.label}` : "Nessuna";
 
   renderMonthlyBreakdownBars(categoryCounter, weeklyWorkoutsCount);
 }
@@ -1362,7 +1416,7 @@ function createWeekDayCell(weekdayName, cellDate, isToday = false, dayWorkouts =
     if (btnAdd) {
       btnAdd.addEventListener("click", (e) => {
         e.stopPropagation();
-        workoutDate.valueAsDate = cellDate;
+        workoutDate.value = formatDateToISO(cellDate);
         document.querySelector('[data-tab="tabNew"]').click();
       });
     }
@@ -1378,6 +1432,160 @@ function createWeekDayCell(weekdayName, cellDate, isToday = false, dayWorkouts =
     const squadWorkouts = allWorkouts.filter(item => item.date === dateIso);
     openDayDetailModal(cellDate, squadWorkouts);
   });
+
+  return cell;
+}
+
+// Vista Mensile (Griglia Calendario Completo)
+function renderCalendarMonth() {
+  if (!calendarGrid) return;
+  calendarGrid.innerHTML = "";
+  calendarGrid.className = "calendar-grid month-view-grid";
+  if (calendarWeekdaysHeader) calendarWeekdaysHeader.classList.remove("hidden");
+
+  const year = currentCalendarMonth.getFullYear();
+  const month = currentCalendarMonth.getMonth();
+
+  const monthNames = [
+    "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno",
+    "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre"
+  ];
+
+  if (calendarMonthTitle) calendarMonthTitle.textContent = `${monthNames[month]} ${year}`;
+  if (calendarAthleteSubtitle) calendarAthleteSubtitle.textContent = "Panoramica Mensile";
+  if (calStatTotalLabel) calStatTotalLabel.textContent = "Sedute Mese";
+  if (breakdownMonthLabel) breakdownMonthLabel.textContent = `Mese di ${monthNames[month]} ${year}`;
+
+  const firstDayOfMonth = new Date(year, month, 1);
+  const lastDayOfMonth = new Date(year, month + 1, 0);
+
+  // Calcola il primo giorno (Lunedì = 0 ... Domenica = 6)
+  let startingDayOfWeek = (firstDayOfMonth.getDay() + 6) % 7;
+  const totalDaysInMonth = lastDayOfMonth.getDate();
+
+  // Giorni del mese precedente per completare la prima riga
+  const prevMonthLastDay = new Date(year, month, 0).getDate();
+  for (let i = startingDayOfWeek - 1; i >= 0; i--) {
+    const dayNum = prevMonthLastDay - i;
+    const cellDate = new Date(year, month - 1, dayNum);
+    const cell = createMonthCalendarCell(dayNum, true, cellDate);
+    calendarGrid.appendChild(cell);
+  }
+
+  const today = new Date();
+  const todayStr = formatDateToISO(today);
+  const visibleWorkouts = getVisibleWorkouts();
+
+  const workoutsByDate = {};
+  visibleWorkouts.forEach(w => {
+    if (!workoutsByDate[w.date]) workoutsByDate[w.date] = [];
+    workoutsByDate[w.date].push(w);
+  });
+
+  let monthlyWorkoutsCount = 0;
+  const categoryCounter = {};
+
+  for (let day = 1; day <= totalDaysInMonth; day++) {
+    const currentDate = new Date(year, month, day);
+    const dateStr = formatDateToISO(currentDate);
+    const dayWorkouts = workoutsByDate[dateStr] || [];
+    const isToday = (dateStr === todayStr);
+
+    const cell = createMonthCalendarCell(day, false, currentDate, isToday, dayWorkouts);
+    calendarGrid.appendChild(cell);
+
+    if (dayWorkouts.length > 0) {
+      monthlyWorkoutsCount += dayWorkouts.length;
+      dayWorkouts.forEach(w => {
+        (w.categories || []).forEach(catId => {
+          categoryCounter[catId] = (categoryCounter[catId] || 0) + 1;
+        });
+      });
+    }
+  }
+
+  // Riempimento giorni mese successivo per completare l'ultima riga di 7
+  const totalRendered = startingDayOfWeek + totalDaysInMonth;
+  const trailingDays = (7 - (totalRendered % 7)) % 7;
+  for (let day = 1; day <= trailingDays; day++) {
+    const cellDate = new Date(year, month + 1, day);
+    const cell = createMonthCalendarCell(day, true, cellDate);
+    calendarGrid.appendChild(cell);
+  }
+
+  if (calStatTotal) calStatTotal.textContent = monthlyWorkoutsCount;
+
+  let topCatId = "-";
+  let maxCount = 0;
+  for (const [cat, count] of Object.entries(categoryCounter)) {
+    if (count > maxCount) {
+      maxCount = count;
+      topCatId = cat;
+    }
+  }
+  const topCatObj = CATEGORIES[topCatId];
+  if (calStatTopCategory) calStatTopCategory.textContent = topCatObj ? `${topCatObj.icon} ${topCatObj.label}` : "Nessuna";
+
+  renderMonthlyBreakdownBars(categoryCounter, monthlyWorkoutsCount);
+}
+
+function createMonthCalendarCell(dayNumber, isOtherMonth, cellDate, isToday = false, dayWorkouts = []) {
+  const cell = document.createElement("div");
+  cell.className = `calendar-cell ${isOtherMonth ? 'other-month' : ''} ${isToday ? 'today' : ''}`;
+
+  const topRow = document.createElement("div");
+  topRow.className = "cell-top";
+
+  const dateIso = formatDateToISO(cellDate);
+  const dayCarrello = allCarrello[dateIso];
+  let carrelloIndicator = "";
+  if (!isOtherMonth && dayCarrello && dayCarrello.helperNames && dayCarrello.helperNames.length > 0) {
+    const names = dayCarrello.helperNames.join(", ");
+    carrelloIndicator = `<span class="cal-month-cart-badge" title="Carrello messo via da: ${escapeHtml(names)}">🛒</span>`;
+  }
+
+  topRow.innerHTML = `
+    <span class="day-number">${dayNumber}</span>
+    ${carrelloIndicator}
+  `;
+  cell.appendChild(topRow);
+
+  const workoutsContainer = document.createElement("div");
+  workoutsContainer.className = "day-workouts-container";
+
+  if (dayWorkouts.length > 0) {
+    dayWorkouts.forEach(w => {
+      const cats = w.categories && w.categories.length > 0 ? w.categories : ["velocita"];
+      cats.forEach(catId => {
+        const catObj = CATEGORIES[catId] || { label: catId, bg: "#334155", color: "#fff", icon: "⚡" };
+        const pill = document.createElement("div");
+        pill.className = "cal-workout-pill";
+        pill.style.backgroundColor = catObj.bg;
+        pill.style.color = catObj.color;
+        pill.style.borderLeftColor = catObj.accent || catObj.border || catObj.color;
+        pill.style.setProperty("--pill-accent", catObj.accent || catObj.border || catObj.color);
+        pill.innerHTML = `<span class="pill-icon">${catObj.icon}</span> <span class="pill-text">${escapeHtml(catObj.label)}</span>`;
+        workoutsContainer.appendChild(pill);
+      });
+
+      if (w.specifiche) {
+        const drillPreview = document.createElement("div");
+        drillPreview.className = "cal-workout-drill";
+        drillPreview.textContent = w.specifiche;
+        drillPreview.title = `${w.specifiche} ${w.tempiCarichi ? ' | ' + w.tempiCarichi : ''}`;
+        workoutsContainer.appendChild(drillPreview);
+      }
+    });
+  }
+
+  cell.appendChild(workoutsContainer);
+
+  if (!isOtherMonth) {
+    cell.addEventListener("click", () => {
+      const squadWorkouts = allWorkouts.filter(item => item.date === dateIso);
+      openDayDetailModal(cellDate, squadWorkouts.length > 0 ? squadWorkouts : dayWorkouts);
+    });
+  }
 
   return cell;
 }
@@ -1951,7 +2159,7 @@ function resetWorkoutForm() {
   }
 
   workoutForm.reset();
-  workoutDate.valueAsDate = new Date();
+  workoutDate.value = formatDateToISO(new Date());
   selectedCategoriesForNewWorkout.clear();
   renderCategoryChips();
   updateCategorySelectionNotice();
@@ -2004,7 +2212,7 @@ function renderTeamOverview() {
     }
   });
 
-  const currentMonthPrefix = formatDateToISO(currentWeekStart).substring(0, 7);
+  const currentMonthPrefix = formatDateToISO(new Date()).substring(0, 7);
 
   usersList.forEach(u => {
     const userWorkouts = allWorkouts.filter(w => {
@@ -2101,7 +2309,7 @@ function openDayDetailModal(dateObj, dayWorkouts) {
 
   btnDayModalAddWorkout.onclick = () => {
     dayDetailModal.classList.add("hidden");
-    workoutDate.valueAsDate = dateObj;
+    workoutDate.value = formatDateToISO(dateObj);
     document.querySelector('[data-tab="tabNew"]').click();
   };
 
@@ -2210,19 +2418,47 @@ btnModalGoogleLogin.addEventListener("click", signInWithGoogle);
 // --- 19. EVENT LISTENERS GENERALI ---
 function setupEventListeners() {
   btnPrevMonth.addEventListener("click", () => {
-    currentWeekStart = new Date(currentWeekStart.getFullYear(), currentWeekStart.getMonth(), currentWeekStart.getDate() - 7);
+    if (calendarViewMode === "month") {
+      currentCalendarMonth = new Date(currentCalendarMonth.getFullYear(), currentCalendarMonth.getMonth() - 1, 1);
+    } else {
+      currentWeekStart = new Date(currentWeekStart.getFullYear(), currentWeekStart.getMonth(), currentWeekStart.getDate() - 7);
+    }
     renderCalendar();
   });
 
   btnNextMonth.addEventListener("click", () => {
-    currentWeekStart = new Date(currentWeekStart.getFullYear(), currentWeekStart.getMonth(), currentWeekStart.getDate() + 7);
+    if (calendarViewMode === "month") {
+      currentCalendarMonth = new Date(currentCalendarMonth.getFullYear(), currentCalendarMonth.getMonth() + 1, 1);
+    } else {
+      currentWeekStart = new Date(currentWeekStart.getFullYear(), currentWeekStart.getMonth(), currentWeekStart.getDate() + 7);
+    }
     renderCalendar();
   });
 
   btnTodayMonth.addEventListener("click", () => {
-    currentWeekStart = getMonday(new Date());
+    const now = new Date();
+    currentCalendarMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    currentWeekStart = getMonday(now);
     renderCalendar();
   });
+
+  if (btnViewWeekly) {
+    btnViewWeekly.addEventListener("click", () => {
+      if (calendarViewMode !== "week") {
+        setCalendarViewPreference("week");
+        renderCalendar();
+      }
+    });
+  }
+
+  if (btnViewMonthly) {
+    btnViewMonthly.addEventListener("click", () => {
+      if (calendarViewMode !== "month") {
+        setCalendarViewPreference("month");
+        renderCalendar();
+      }
+    });
+  }
 
   athleteSelectDropdown.addEventListener("change", (e) => {
     setActiveAthlete(e.target.value);
@@ -2530,7 +2766,7 @@ function checkPagellaForSelectedDate(dateStr) {
 
 function resetPagellaForm() {
   if (pagellaForm) pagellaForm.reset();
-  if (pagellaDate) pagellaDate.valueAsDate = new Date();
+  if (pagellaDate) pagellaDate.value = formatDateToISO(new Date());
   if (pagellaStatusBadge) {
     pagellaStatusBadge.textContent = "Nuova Data";
     pagellaStatusBadge.className = "badge";

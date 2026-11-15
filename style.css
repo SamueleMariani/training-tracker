@@ -509,6 +509,44 @@ body {
   color: var(--text-muted);
 }
 
+/* Toggle Vista Calendario (Settimana / Mese) */
+.calendar-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+  gap: 3px;
+}
+
+.btn-view-toggle {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-view-toggle:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.btn-view-toggle.active {
+  background: var(--primary);
+  color: #0b1120;
+  font-weight: 700;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
 .calendar-wrapper {
   padding: 16px;
 }
@@ -781,6 +819,36 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   margin-top: 2px;
+}
+
+/* Indicatore carrello in cella mensile */
+.cal-month-cart-badge {
+  font-size: 0.72rem;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: var(--accent);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  transition: all 0.2s ease;
+}
+
+.cal-month-cart-badge:hover {
+  background: rgba(245, 158, 11, 0.35);
+  transform: scale(1.08);
+}
+
+.cal-month-cart-empty {
+  font-size: 0.68rem;
+  opacity: 0.3;
+}
+
+.calendar-grid.month-view-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
 }
 
 /* Breakdown Grid */
@@ -1900,8 +1968,15 @@ input:focus, textarea:focus {
     padding: 10px 8px;
   }
 
-  .calendar-weekdays {
-    display: none; /* Nella vista settimanale ogni giorno ha già la sua intestazione */
+  .calendar-weekdays.hidden {
+    display: none !important;
+  }
+
+  .calendar-weekdays:not(.hidden) {
+    display: grid !important;
+    grid-template-columns: repeat(7, 1fr) !important;
+    font-size: 0.72rem !important;
+    padding-bottom: 6px !important;
   }
 
   /* Vista Settimanale su Smartphone & Tablet: Layout verticale a schede giornaliere */
@@ -1909,6 +1984,13 @@ input:focus, textarea:focus {
     display: flex;
     flex-direction: column;
     gap: 10px;
+  }
+
+  /* Vista Mensile su Smartphone & Tablet: Griglia 7 colonne compatta */
+  .calendar-grid.month-view-grid {
+    display: grid !important;
+    grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+    gap: 4px !important;
   }
 
   .week-day-cell {

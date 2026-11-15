@@ -141,19 +141,29 @@
         <!-- Toolbar Settimana & Statistiche -->
         <div class="calendar-toolbar card">
           <div class="month-selector">
-            <button id="btnPrevMonth" class="btn btn-secondary btn-icon" title="Settimana precedente">‹</button>
+            <button id="btnPrevMonth" class="btn btn-secondary btn-icon" title="Precedente">‹</button>
             <div class="current-month-display">
               <h2 id="calendarMonthTitle">Settimana in corso</h2>
               <span class="month-subinfo" id="calendarAthleteSubtitle">Microciclo Settimanale</span>
             </div>
-            <button id="btnNextMonth" class="btn btn-secondary btn-icon" title="Settimana successiva">›</button>
-            <button id="btnTodayMonth" class="btn btn-secondary btn-sm" title="Torna alla settimana corrente">Oggi</button>
+            <button id="btnNextMonth" class="btn btn-secondary btn-icon" title="Successivo">›</button>
+            <button id="btnTodayMonth" class="btn btn-secondary btn-sm" title="Torna a oggi">Oggi</button>
+          </div>
+
+          <!-- Toggle Vista Settimanale / Mensile -->
+          <div class="calendar-view-toggle" role="group" aria-label="Modalità calendario">
+            <button type="button" id="btnViewWeekly" class="btn-view-toggle active" title="Visualizza microciclo settimanale">
+              📅 Settimana
+            </button>
+            <button type="button" id="btnViewMonthly" class="btn-view-toggle" title="Visualizza mese intero">
+              🗓️ Mese
+            </button>
           </div>
 
           <div class="calendar-summary-mini">
             <div class="summary-stat">
               <span class="stat-number" id="calStatTotal">0</span>
-              <span class="stat-text">Sedute Settimana</span>
+              <span class="stat-text" id="calStatTotalLabel">Sedute Settimana</span>
             </div>
             <div class="summary-stat">
               <span class="stat-number" id="calStatTopCategory">-</span>
@@ -162,10 +172,19 @@
           </div>
         </div>
 
-        <!-- Vista Settimanale Grid -->
+        <!-- Vista Calendario Grid (Settimanale o Mensile) -->
         <div class="calendar-wrapper card">
+          <div id="calendarWeekdaysHeader" class="calendar-weekdays hidden">
+            <div>Lun</div>
+            <div>Mar</div>
+            <div>Mer</div>
+            <div>Gio</div>
+            <div>Ven</div>
+            <div>Sab</div>
+            <div>Dom</div>
+          </div>
           <div id="calendarGrid" class="calendar-grid week-view-grid">
-            <!-- 7 Giorni della settimana generati dinamicamente da app.js -->
+            <!-- Giorni generati dinamicamente da app.js -->
           </div>
         </div>
 
