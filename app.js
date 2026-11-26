@@ -3241,6 +3241,7 @@ function renderCarrelloLeaderboard() {
   const athletes = getCarrelloAthletesList();
   const recordedDays = Object.values(allCarrello).filter(c => c && c.helperIds && c.helperIds.length > 0);
   const totalDays = recordedDays.length;
+  const cartDatesSet = new Set(recordedDays.map(c => c.date).filter(Boolean));
 
   if (carrelloTotalDaysBadge) {
     carrelloTotalDaysBadge.textContent = `${totalDays} ${totalDays === 1 ? 'giornata registrata' : 'giornate registrate'}`;
