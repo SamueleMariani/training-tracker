@@ -2885,10 +2885,11 @@ function renderCoachPagelle() {
   if (statLeaderRage) statLeaderRage.textContent = leaderRage.name;
   if (statCountRage) statCountRage.textContent = `${leaderRage.count} ${leaderRage.count === 1 ? 'nomination' : 'nomination'}`;
 
-  // 4. Re del carrello per la scheda Hall of Fame in Pagelle (frequenza equa #volte / #sedute)
+  // 4. Re del carrello per la scheda Hall of Fame in Pagelle (frequenza equa #volte / #sedute con carrello)
   if (statLeaderCarrello && statCountCarrello) {
     const athletes = getCarrelloAthletesList();
     const recordedDays = Object.values(allCarrello).filter(c => c && c.helperIds && c.helperIds.length > 0);
+    const cartDatesSet = new Set(recordedDays.map(c => c.date).filter(Boolean));
     
     let topRate = -1;
     let topNames = [];
@@ -2905,22 +2906,33 @@ function renderCoachPagelle() {
         }
         return w.userId === ath.id || (ath.uid && w.userId === ath.uid);
       });
-      const workoutDays = new Set(athleteWorkouts.map(w => w.date).filter(Boolean)).size;
+      const athleteTrainingDates = new Set(athleteWorkouts.map(w => w.date).filter(Boolean));
 
       let count = 0;
+      const dutyDates = [];
       recordedDays.forEach(day => {
         const matchId = day.helperIds.some(id => id === ath.id || (ath.uid && id === ath.uid));
         const matchName = day.helperNames && day.helperNames.some(name => name.trim().toLowerCase() === ath.name.trim().toLowerCase());
-        if (matchId || matchName) count++;
+        if (matchId || matchName) {
+          count++;
+          dutyDates.push(day.date);
+        }
       });
 
-      if (count > 0) {
-        const rate = workoutDays > 0 ? (count / workoutDays) : 1.0;
+      const presenceWithCart = new Set();
+      athleteTrainingDates.forEach(d => {
+        if (cartDatesSet.has(d)) presenceWithCart.add(d);
+      });
+      dutyDates.forEach(d => presenceWithCart.add(d));
+      const cartWorkoutDays = presenceWithCart.size;
+
+      if (count > 0 && cartWorkoutDays > 0) {
+        const rate = count / cartWorkoutDays;
         const pctRate = Math.round(rate * 100);
         if (pctRate > topRate) {
           topRate = pctRate;
           topNames = [ath.name];
-          topDetail = `${pctRate}% (${count}/${workoutDays || 1})`;
+          topDetail = `${pctRate}% (${count}/${cartWorkoutDays})`;
         } else if (pctRate === topRate) {
           topNames.push(ath.name);
         }
@@ -3234,9 +3246,9 @@ function renderCarrelloLeaderboard() {
     carrelloTotalDaysBadge.textContent = `${totalDays} ${totalDays === 1 ? 'giornata registrata' : 'giornate registrate'}`;
   }
 
-  // Calcola statistiche per ogni atleta con frequenza equa (#volte carrello / #giorni allenamento)
+  // Calcola statistiche per ogni atleta con frequenza equa (#volte carrello / #sedute atleta in cui qualcuno ha portato il carrello)
   const stats = athletes.map(ath => {
-    // 1. Calcola quanti giorni effettivi di allenamento ha fatto l'atleta
+    // 1. Tutti gli allenamenti dell'atleta
     const athleteWorkouts = allWorkouts.filter(w => {
       if (ath.id === "allenatore" || (coachInfo && coachInfo.uid && ath.id === coachInfo.uid)) {
         return w.userId === "allenatore" || (coachInfo && w.userId === coachInfo.uid) || (w.userEmail && w.userEmail.includes("allenatore"));
@@ -3248,8 +3260,8 @@ function renderCarrelloLeaderboard() {
       return w.userId === ath.id || (ath.uid && w.userId === ath.uid);
     });
 
-    const workoutDatesSet = new Set(athleteWorkouts.map(w => w.date).filter(Boolean));
-    const workoutDays = workoutDatesSet.size;
+    const athleteTrainingDates = new Set(athleteWorkouts.map(w => w.date).filter(Boolean));
+    const totalWorkoutDays = athleteTrainingDates.size;
 
     // 2. Calcola quante volte ha messo via il carrello
     let count = 0;
@@ -3267,11 +3279,19 @@ function renderCarrelloLeaderboard() {
     dutyDates.sort().reverse();
     const lastDate = dutyDates.length > 0 ? dutyDates[0] : "Mai";
 
-    // 3. Frequenza equa: #volte / #giorni allenati
+    // 3. Sedute in cui l'atleta si è allenato ED è servito/portato il carrello da qualcuno
+    const presenceWithCart = new Set();
+    athleteTrainingDates.forEach(d => {
+      if (cartDatesSet.has(d)) presenceWithCart.add(d);
+    });
+    dutyDates.forEach(d => presenceWithCart.add(d));
+    const cartWorkoutDays = presenceWithCart.size;
+
+    // 4. Frequenza equa: #volte / #sedute con carrello
     let rate = 0;
     let pctRate = 0;
-    if (workoutDays > 0) {
-      rate = count / workoutDays;
+    if (cartWorkoutDays > 0) {
+      rate = count / cartWorkoutDays;
       pctRate = Math.round(rate * 100);
     } else if (count > 0) {
       rate = 1.0;
@@ -3281,7 +3301,8 @@ function renderCarrelloLeaderboard() {
     return {
       athlete: ath,
       count,
-      workoutDays,
+      cartWorkoutDays,
+      totalWorkoutDays,
       rate,
       pctRate,
       lastDate
@@ -3291,10 +3312,17 @@ function renderCarrelloLeaderboard() {
   // Ordina secondo la modalità attiva (in base al tasso equo)
   if (carrelloSortMode === "least") {
     stats.sort((a, b) => {
+      // Chi ha avuto occasioni con carrello (cartWorkoutDays > 0) va prima di chi non ha mai avuto occasioni
+      const aHasOpp = a.cartWorkoutDays > 0;
+      const bHasOpp = b.cartWorkoutDays > 0;
+      if (aHasOpp !== bHasOpp) return aHasOpp ? -1 : 1;
+
       // Chi ha un tasso di aiuto inferiore in cima
       if (a.rate !== b.rate) return a.rate - b.rate;
-      // Tra chi ha lo stesso tasso basso (es. 0%), chi ha fatto più allenamenti ha saltato più volte il carrello!
-      if (b.workoutDays !== a.workoutDays) return b.workoutDays - a.workoutDays;
+
+      // Tra chi ha lo stesso tasso basso (es. 0%), chi ha fatto più sedute con carrello ha saltato più volte il carrello!
+      if (b.cartWorkoutDays !== a.cartWorkoutDays) return b.cartWorkoutDays - a.cartWorkoutDays;
+
       return a.athlete.name.localeCompare(b.athlete.name);
     });
   } else {
@@ -3302,6 +3330,7 @@ function renderCarrelloLeaderboard() {
     stats.sort((a, b) => {
       if (b.rate !== a.rate) return b.rate - a.rate;
       if (b.count !== a.count) return b.count - a.count;
+      if (b.cartWorkoutDays !== a.cartWorkoutDays) return b.cartWorkoutDays - a.cartWorkoutDays;
       return a.athlete.name.localeCompare(b.athlete.name);
     });
   }
@@ -3325,8 +3354,8 @@ function renderCarrelloLeaderboard() {
     });
   };
 
-  const topTiers = getRankTiers(stats.filter(s => s.count > 0), true);
-  const worstTiers = getRankTiers(stats, false);
+  const topTiers = getRankTiers(stats.filter(s => s.count > 0 && s.cartWorkoutDays > 0), true);
+  const worstTiers = getRankTiers(stats.filter(s => s.cartWorkoutDays > 0), false);
 
   const formatTopCard = (titleEl, countEl, tier, defaultTitle, defaultCount) => {
     if (!titleEl || !countEl) return;
@@ -3341,9 +3370,9 @@ function renderCarrelloLeaderboard() {
     titleEl.title = fullNames;
     if (tier.athletes.length === 1) {
       const a = tier.athletes[0];
-      countEl.textContent = `${tier.rate}% (${a.count} su ${a.workoutDays} ${a.workoutDays === 1 ? 'seduta' : 'sedute'})`;
+      countEl.textContent = `${tier.rate}% (${a.count} su ${a.cartWorkoutDays} ${a.cartWorkoutDays === 1 ? 'seduta con carrello' : 'sedute con carrello'})`;
     } else {
-      const details = tier.athletes.map(a => `${a.athlete.name}: ${a.count}/${a.workoutDays}`).join(", ");
+      const details = tier.athletes.map(a => `${a.athlete.name}: ${a.count}/${a.cartWorkoutDays}`).join(", ");
       countEl.textContent = `Pari merito ${tier.rate}% (${tier.athletes.length} atleti)`;
       titleEl.title = `${fullNames}\n${details}`;
     }
@@ -3361,13 +3390,13 @@ function renderCarrelloLeaderboard() {
     titleEl.textContent = fullNames.length > 26 ? fullNames.substring(0, 23) + "..." : fullNames;
     titleEl.title = fullNames;
     if (tier.rate === 0) {
-      const details = tier.athletes.map(a => `${a.athlete.name} (0/${a.workoutDays})`).join(", ");
+      const details = tier.athletes.map(a => `${a.athlete.name} (0/${a.cartWorkoutDays})`).join(", ");
       titleEl.title = `${fullNames}\n${details}`;
       countEl.textContent = `${tier.athletes.length} ${tier.athletes.length === 1 ? 'atleta a quota 0% (MAI)' : 'atleti a quota 0% (MAI)'}`;
     } else {
       if (tier.athletes.length === 1) {
         const a = tier.athletes[0];
-        countEl.textContent = `${tier.rate}% (${a.count} su ${a.workoutDays} sedute)`;
+        countEl.textContent = `${tier.rate}% (${a.count} su ${a.cartWorkoutDays} sedute con carrello)`;
       } else {
         countEl.textContent = `Pari merito: ${tier.rate}% (${tier.athletes.length} atleti)`;
       }
@@ -3428,7 +3457,7 @@ function renderCarrelloLeaderboard() {
   }
 
   // Sezione allerta "Chi non lo ha MAI messo via"
-  const neverHelpers = stats.filter(s => s.count === 0 && s.workoutDays > 0);
+  const neverHelpers = stats.filter(s => s.count === 0 && s.cartWorkoutDays > 0);
   if (carrelloAlertBox && carrelloNeverAthletesList) {
     if (neverHelpers.length > 0 && totalDays > 0) {
       carrelloAlertBox.style.display = "block";
@@ -3438,7 +3467,7 @@ function renderCarrelloLeaderboard() {
         span.className = "badge badge-danger";
         span.style.padding = "4px 8px";
         span.style.fontSize = "0.82rem";
-        span.textContent = `❌ ${s.athlete.name} (0 su ${s.workoutDays} sedute)`;
+        span.textContent = `❌ ${s.athlete.name} (0 su ${s.cartWorkoutDays} sedute con carrello)`;
         carrelloNeverAthletesList.appendChild(span);
       });
     } else {
@@ -3459,7 +3488,9 @@ function renderCarrelloLeaderboard() {
     const tr = document.createElement("tr");
 
     let statusBadge = "";
-    if (s.rate === 0) {
+    if (s.cartWorkoutDays === 0) {
+      statusBadge = `<span class="badge" style="background: rgba(148, 163, 184, 0.15); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.3);">⚪ Nessun carrello</span>`;
+    } else if (s.rate === 0) {
       statusBadge = `<span class="badge badge-danger">🔴 MAI (0%)</span>`;
     } else if (s.rate < 0.35) {
       statusBadge = `<span class="badge" style="background: rgba(245, 158, 11, 0.2); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.4);">🟡 Basso (${s.pctRate}%)</span>`;
@@ -3469,7 +3500,7 @@ function renderCarrelloLeaderboard() {
       statusBadge = `<span class="badge badge-success">🟢 Pilastro (${s.pctRate}%)</span>`;
     }
 
-    const countColor = s.rate === 0 ? "#ef4444" : s.rate >= 0.5 ? "#10b981" : "#f59e0b";
+    const countColor = (s.cartWorkoutDays === 0) ? "#94a3b8" : s.rate === 0 ? "#ef4444" : s.rate >= 0.5 ? "#10b981" : "#f59e0b";
 
     tr.innerHTML = `
       <td>
@@ -3485,15 +3516,16 @@ function renderCarrelloLeaderboard() {
         </span>
       </td>
       <td>
-        <span class="font-mono text-dim">
-          ${s.workoutDays} ${s.workoutDays === 1 ? 'giorno' : 'giorni'}
+        <span class="font-mono" style="font-weight: 700;">
+          ${s.cartWorkoutDays} ${s.cartWorkoutDays === 1 ? 'seduta' : 'sedute'}
         </span>
+        <span class="text-xs text-dim">(${s.totalWorkoutDays} tot)</span>
       </td>
       <td>
         <span class="font-mono" style="font-size: 1.1rem; font-weight: 800; color: ${countColor};">
-          ${s.pctRate}%
+          ${s.cartWorkoutDays > 0 ? s.pctRate + '%' : '-'}
         </span>
-        <span class="text-xs text-dim">(${s.count}/${s.workoutDays})</span>
+        <span class="text-xs text-dim">(${s.count}/${s.cartWorkoutDays})</span>
       </td>
       <td>${s.lastDate}</td>
       <td>${statusBadge}</td>

@@ -445,7 +445,7 @@
                   🛒 Registro Carrello Attrezzi (Chi lo mette via?)
                   <span class="badge badge-accent" id="carrelloTotalDaysBadge">0 giornate</span>
                 </h3>
-                <p class="text-dim text-sm" style="margin-top: 4px;">Monitoraggio costante delle sedute dal lunedì al venerdì: scopri chi aiuta regolarmente e chi non lo mette mai via!</p>
+                <p class="text-dim text-sm" style="margin-top: 4px;">Monitoraggio costante delle sedute dal lunedì al venerdì. La frequenza è calcolata come: <strong>#volte carrello / #sedute dell'atleta in cui il carrello è stato utilizzato</strong>.</p>
               </div>
               <div class="carrello-sort-options">
                 <button type="button" id="btnSortCarrelloLeast" class="btn btn-secondary btn-xs active" title="Mostra prima chi non aiuta">
@@ -554,9 +554,12 @@
                     <th>Atleta</th>
                     <th>Ruolo</th>
                     <th>Volte Carrello</th>
-                    <th>Sedute Atleta</th>
-                    <th>Frequenza Aiuto (#volte / #sedute)</th>
+                    <th title="Giorni in cui l'atleta si è allenato ed è stato utilizzato il carrello (tra parentesi il totale di tutti gli allenamenti)">Sedute con Carrello</th>
+                    <th title="Frequenza calcolata come: #volte carrello / #sedute atleta in cui è servito il carrello">Frequenza (#volte / #con carrello)</th>
                     <th>Ultima Volta</th>
+                    <th>Stato Aiuto</th>
+                  </tr>
+                </thead>
                     <th>Stato Aiuto</th>
                   </tr>
                 </thead>
