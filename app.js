@@ -272,6 +272,10 @@ let currentWeekStart = getMonday(new Date()); // Settimana corrente
 let currentCalendarMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1); // Mese corrente
 let calendarViewMode = getCalendarViewPreference(); // 'week' | 'month'
 let unsubscribeFirestore = null;
+let unsubscribeCoachConfig = null;
+let unsubscribeUsers = null;
+let unsubscribePagelle = null;
+let unsubscribeCarrello = null;
 let editingWorkoutId = null; // ID dell'allenamento attualmente in fase di modifica
 
 // --- 5. RIFERIMENTI DOM ---
@@ -450,11 +454,6 @@ document.addEventListener("DOMContentLoaded", () => {
   refreshActiveViews();
 
   setupAuthListener();
-  listenToFirestore();
-  listenToCoachConfig();
-  listenToUsers();
-  listenToPagelle();
-  listenToCarrello();
 });
 
 // --- 7. CARICAMENTO E PERSISTENZA STATO LOCALE ---
@@ -543,15 +542,34 @@ function saveLocalCoachConfig() {
 }
 
 // --- 8. GESTIONE UNICO ALLENATORE (FIRST COME FIRST SERVED) ---
+function startFirestoreListeners() {
+  stopFirestoreListeners();
+  listenToCoachConfig();
+  listenToUsers();
+  listenToFirestore();
+  listenToPagelle();
+  listenToCarrello();
+}
+
+function stopFirestoreListeners() {
+  if (unsubscribeFirestore) { unsubscribeFirestore(); unsubscribeFirestore = null; }
+  if (unsubscribeCoachConfig) { unsubscribeCoachConfig(); unsubscribeCoachConfig = null; }
+  if (unsubscribeUsers) { unsubscribeUsers(); unsubscribeUsers = null; }
+  if (unsubscribePagelle) { unsubscribePagelle(); unsubscribePagelle = null; }
+  if (unsubscribeCarrello) { unsubscribeCarrello(); unsubscribeCarrello = null; }
+}
+
 async function listenToCoachConfig() {
   try {
     const coachDocRef = doc(db, "config", "coach");
-    onSnapshot(coachDocRef, (snap) => {
+    unsubscribeCoachConfig = onSnapshot(coachDocRef, (snap) => {
       if (snap.exists()) {
         coachInfo = snap.data();
         saveLocalCoachConfig();
         applyCoachAssignment();
       }
+    }, (error) => {
+      console.warn("Ascolto config coach Firestore:", error);
     });
   } catch (e) {
     console.warn("Ascolto config coach:", e);
@@ -562,7 +580,7 @@ async function listenToCoachConfig() {
 async function listenToUsers() {
   try {
     const usersCol = collection(db, "users");
-    onSnapshot(usersCol, (snapshot) => {
+    unsubscribeUsers = onSnapshot(usersCol, (snapshot) => {
       snapshot.forEach((docSnap) => {
         const u = docSnap.data();
         const docId = docSnap.id;
@@ -936,6 +954,7 @@ function setupAuthListener() {
 
       renderAuthUI(user);
       syncUserToFirestore(user, appRole);
+      startFirestoreListeners();
       updateAthleteDropdowns();
       updateAthleteSwitcherUI();
       renderCategoryChips();
@@ -956,7 +975,8 @@ function setupAuthListener() {
         if (btnManualRestore) btnManualRestore.style.display = "none";
       }
     } else {
-      // Non autenticato: nessun dato visibile, mostra solo la schermata di login pulita
+      // Non autenticato: ferma i listener Firestore e mostra solo la schermata di login
+      stopFirestoreListeners();
       appRole = "ospite";
       currentUser = null;
       loginGate.classList.remove("hidden");
@@ -2664,7 +2684,7 @@ async function listenToPagelle() {
   try {
     const pagelleCol = collection(db, "pagelle");
     const q = query(pagelleCol, orderBy("date", "desc"));
-    onSnapshot(q, (snapshot) => {
+    unsubscribePagelle = onSnapshot(q, (snapshot) => {
       allPagelle = [];
       snapshot.forEach(docSnap => {
         allPagelle.push({ id: docSnap.id, ...docSnap.data() });
@@ -3037,7 +3057,7 @@ function renderCoachPagelle() {
 function listenToCarrello() {
   try {
     const colRef = collection(db, "carrello");
-    onSnapshot(colRef, (snapshot) => {
+    unsubscribeCarrello = onSnapshot(colRef, (snapshot) => {
       allCarrello = {};
       snapshot.forEach(docSnap => {
         allCarrello[docSnap.id] = { id: docSnap.id, ...docSnap.data() };
