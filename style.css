@@ -1338,6 +1338,7 @@ input[type="email"],
 input[type="password"],
 input[type="date"],
 input[type="number"],
+input[type="url"],
 textarea {
   background: var(--bg-input);
   border: 1px solid var(--border-color);
@@ -2145,7 +2146,8 @@ input:focus, textarea:focus {
   }
 
   /* Form Registrazione Allenamento */
-  .form-card {
+  .form-card,
+  .gare-section-card {
     padding: 16px 12px;
   }
 
@@ -2166,6 +2168,7 @@ input:focus, textarea:focus {
   input[type="password"],
   input[type="date"],
   input[type="number"],
+  input[type="url"],
   textarea,
   select {
     font-size: 16px !important;
@@ -2876,7 +2879,8 @@ input:focus, textarea:focus {
 /* --- SEZIONE GARE & MANIFESTAZIONI      --- */
 /* ========================================== */
 .gare-section-card {
-  margin-top: 20px;
+  max-width: 800px;
+  margin: 0 auto 30px auto;
   border: 1px solid rgba(245, 158, 11, 0.28);
 }
 
