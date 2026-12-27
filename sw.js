@@ -1,5 +1,5 @@
 // sw.js - Service Worker per Training Tracker PWA
-const CACHE_NAME = "training-tracker-shell-v3";
+const CACHE_NAME = "training-tracker-shell-v4";
 const APP_SHELL = [
   "./",
   "./index.html",

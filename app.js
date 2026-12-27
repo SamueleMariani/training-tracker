@@ -1377,8 +1377,7 @@ function createWeekDayCell(weekdayName, cellDate, isToday = false, dayWorkouts =
 
   carrelloBadge.addEventListener("click", (e) => {
     e.stopPropagation();
-    const squadWorkouts = allWorkouts.filter(item => item.date === dateIso);
-    openDayDetailModal(cellDate, squadWorkouts);
+    openDayDetailModal(cellDate, getDayWorkoutsForCurrentView(dateIso));
   });
 
   cell.appendChild(carrelloBadge);
@@ -1419,8 +1418,7 @@ function createWeekDayCell(weekdayName, cellDate, isToday = false, dayWorkouts =
       card.addEventListener("click", (e) => {
         e.stopPropagation();
         const dateIso = formatDateToISO(cellDate);
-        const squadWorkouts = allWorkouts.filter(item => item.date === dateIso);
-        openDayDetailModal(cellDate, squadWorkouts.length > 0 ? squadWorkouts : dayWorkouts);
+        openDayDetailModal(cellDate, getDayWorkoutsForCurrentView(dateIso));
       });
 
       workoutsContainer.appendChild(card);
@@ -1450,8 +1448,7 @@ function createWeekDayCell(weekdayName, cellDate, isToday = false, dayWorkouts =
   // Click su tutta la cella del giorno: apre sempre il dettaglio giornata (con carrello e sessioni)
   cell.addEventListener("click", () => {
     const dateIso = formatDateToISO(cellDate);
-    const squadWorkouts = allWorkouts.filter(item => item.date === dateIso);
-    openDayDetailModal(cellDate, squadWorkouts);
+    openDayDetailModal(cellDate, getDayWorkoutsForCurrentView(dateIso));
   });
 
   return cell;
@@ -1603,8 +1600,7 @@ function createMonthCalendarCell(dayNumber, isOtherMonth, cellDate, isToday = fa
 
   if (!isOtherMonth) {
     cell.addEventListener("click", () => {
-      const squadWorkouts = allWorkouts.filter(item => item.date === dateIso);
-      openDayDetailModal(cellDate, squadWorkouts.length > 0 ? squadWorkouts : dayWorkouts);
+      openDayDetailModal(cellDate, getDayWorkoutsForCurrentView(dateIso));
     });
   }
 
@@ -1896,8 +1892,7 @@ async function copyWorkoutToCurrentUser(w) {
   // Se il modale di dettaglio giornata è aperto, aggiorniamone il contenuto subito per mostrare la nuova sessione
   if (dayDetailModal && !dayDetailModal.classList.contains("hidden")) {
     const dayDate = new Date(w.date + "T00:00:00");
-    const updatedSquadWorkouts = allWorkouts.filter(item => item.date === w.date);
-    openDayDetailModal(dayDate, updatedSquadWorkouts);
+    openDayDetailModal(dayDate, getDayWorkoutsForCurrentView(w.date));
   }
 
   refreshActiveViews();
@@ -2308,11 +2303,23 @@ btnSyncExcelData.addEventListener("click", () => {
   }
 });
 
+// Filtra gli allenamenti di un giorno rispettando la modalità di visualizzazione attiva
+function getDayWorkoutsForCurrentView(dateIso) {
+  return getVisibleWorkouts().filter(item => item.date === dateIso);
+}
+
 // --- 17. DETTAGLIO GIORNATA MODALE ---
 function openDayDetailModal(dateObj, dayWorkouts) {
   const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
   const dateFormatted = dateObj.toLocaleDateString('it-IT', options);
-  dayModalTitle.textContent = `Allenamenti di ${dateFormatted}`;
+  if (viewMode === "all") {
+    dayModalTitle.textContent = `Allenamenti di ${dateFormatted} (Tutta la Squadra)`;
+  } else {
+    const activeAthlete = registeredUsers[activeAthleteId] ||
+      ((coachInfo && coachInfo.uid === activeAthleteId) ? registeredUsers.allenatore : null);
+    const label = activeAthlete && activeAthlete.name ? activeAthlete.name : "Atleta";
+    dayModalTitle.textContent = `Allenamenti di ${label} — ${dateFormatted}`;
+  }
 
   currentModalDateIso = formatDateToISO(dateObj);
   setupDayModalCarrello(currentModalDateIso);
@@ -2320,7 +2327,7 @@ function openDayDetailModal(dateObj, dayWorkouts) {
   dayModalBody.innerHTML = "";
 
   if (dayWorkouts.length === 0) {
-    dayModalBody.innerHTML = `<p class="text-dim">Nessun allenamento registrato in questa data.</p>`;
+    dayModalBody.innerHTML = `<p class="text-dim">${viewMode === "all" ? "Nessun allenamento registrato in questa data." : "Nessun allenamento registrato per questo profilo in questa data."}</p>`;
   } else {
     dayWorkouts.forEach(w => {
       const card = createWorkoutCard(w);
