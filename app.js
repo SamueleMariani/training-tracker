@@ -454,6 +454,7 @@ document.addEventListener("DOMContentLoaded", () => {
   refreshActiveViews();
 
   setupAuthListener();
+  setupPwaInstall();
 });
 
 // --- 7. CARICAMENTO E PERSISTENZA STATO LOCALE ---
@@ -3903,4 +3904,65 @@ function showToast(message, type = "success") {
   setTimeout(() => {
     toast.className = "toast";
   }, 3500);
+}
+
+// --- 23. PWA: SERVICE WORKER & INSTALLAZIONE COME APP ---
+let deferredInstallPrompt = null;
+
+function setupPwaInstall() {
+  const btnInstallApp = document.getElementById("btnInstallApp");
+
+  // Registra Service Worker
+  if ("serviceWorker" in navigator) {
+    const registerSW = () => {
+      navigator.serviceWorker.register("./sw.js").catch((err) => {
+        console.warn("Registrazione Service Worker fallita:", err);
+      });
+    };
+    if (document.readyState === "complete") {
+      registerSW();
+    } else {
+      window.addEventListener("load", registerSW);
+    }
+  }
+
+  // Se l'app è già avviata in modalità standalone/installata, nascondi il pulsante
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  if (isStandalone || !btnInstallApp) {
+    return;
+  }
+
+  // Chrome / Edge / Android: intercetta il prompt di installazione nativo
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    btnInstallApp.classList.remove("hidden");
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    btnInstallApp.classList.add("hidden");
+    showToast("Training Tracker installato come app! 🎉", "success");
+  });
+
+  // iOS Safari (non supporta beforeinstallprompt): mostra guida rapida al tap
+  const ua = window.navigator.userAgent || "";
+  const isIos = /iPhone|iPad|iPod/i.test(ua);
+  const isSafari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+  if (isIos && isSafari) {
+    btnInstallApp.classList.remove("hidden");
+  }
+
+  btnInstallApp.addEventListener("click", async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      if (outcome === "accepted") {
+        btnInstallApp.classList.add("hidden");
+      }
+    } else if (isIos && isSafari) {
+      showToast("Su iPhone/iPad: tocca Condividi (□↑) → Aggiungi alla schermata Home", "info");
+    }
+  });
 }
