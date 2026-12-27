@@ -457,6 +457,10 @@ const garaNameInput = document.getElementById("garaName");
 const garaDateInput = document.getElementById("garaDate");
 const garaLocationInput = document.getElementById("garaLocation");
 const garaNotesInput = document.getElementById("garaNotes");
+const garaAtleticaMeUrlInput = document.getElementById("garaAtleticaMeUrl");
+const btnPreviewAtleticaMeUrl = document.getElementById("btnPreviewAtleticaMeUrl");
+const garaAtleticaMeHint = document.getElementById("garaAtleticaMeHint");
+const garaUsefulLinksInput = document.getElementById("garaUsefulLinks");
 const btnCancelGaraEdit = document.getElementById("btnCancelGaraEdit");
 const btnSaveGara = document.getElementById("btnSaveGara");
 const gareListContainer = document.getElementById("gareListContainer");
@@ -1881,6 +1885,11 @@ function createWorkoutCard(w) {
     </div>
 
     ${w.notes ? `<div class="workout-notes-text">💬 "${escapeHtml(w.notes)}"</div>` : ''}
+    ${(() => {
+      if (!w.garaId) return "";
+      const linkedGara = allGare.find(g => g && g.id === w.garaId);
+      return linkedGara ? buildGaraLinksHtml(linkedGara) : "";
+    })()}
 
     <div class="workout-card-footer">
       <span class="workout-author">👤 ${escapeHtml(athleteName)}</span>
@@ -4058,6 +4067,18 @@ function setupGareEventListeners() {
     });
   }
 
+  if (garaAtleticaMeUrlInput) {
+    garaAtleticaMeUrlInput.addEventListener("input", updateAtleticaMeUrlHint);
+  }
+  if (btnPreviewAtleticaMeUrl) {
+    btnPreviewAtleticaMeUrl.addEventListener("click", () => {
+      const parsed = validateAtleticaMeUrl(garaAtleticaMeUrlInput ? garaAtleticaMeUrlInput.value : "");
+      if (parsed.valid && parsed.normalized) {
+        window.open(parsed.normalized, "_blank", "noopener,noreferrer");
+      }
+    });
+  }
+
   if (btnCancelGaraEdit) {
     btnCancelGaraEdit.addEventListener("click", resetGaraForm);
   }
@@ -4093,6 +4114,7 @@ function resetGaraForm() {
   if (garaFormTitle) garaFormTitle.textContent = "➕ Nuova Manifestazione (Coach / Admin)";
   if (btnSaveGara) btnSaveGara.textContent = "🏁 Pubblica Manifestazione";
   if (btnCancelGaraEdit) btnCancelGaraEdit.classList.add("hidden");
+  updateAtleticaMeUrlHint();
 }
 
 function startEditGara(g) {
@@ -4105,10 +4127,138 @@ function startEditGara(g) {
   if (garaDateInput) garaDateInput.value = g.date || formatDateToISO(new Date());
   if (garaLocationInput) garaLocationInput.value = g.location || "";
   if (garaNotesInput) garaNotesInput.value = g.notes || "";
+  if (garaAtleticaMeUrlInput) garaAtleticaMeUrlInput.value = g.atleticaMeUrl || "";
+  if (garaUsefulLinksInput) {
+    if (typeof g.usefulLinksRaw === "string") {
+      garaUsefulLinksInput.value = g.usefulLinksRaw;
+    } else if (Array.isArray(g.usefulLinks)) {
+      garaUsefulLinksInput.value = g.usefulLinks.map(l => l.label ? `${l.label} | ${l.url}` : l.url).join("\n");
+    } else {
+      garaUsefulLinksInput.value = "";
+    }
+  }
+  updateAtleticaMeUrlHint();
   if (garaFormTitle) garaFormTitle.textContent = "✏️ Modifica Manifestazione";
   if (btnSaveGara) btnSaveGara.textContent = "💾 Salva Modifiche Gara";
   if (btnCancelGaraEdit) btnCancelGaraEdit.classList.remove("hidden");
   if (garaCoachForm) garaCoachForm.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+// --- Helper Validazione & Parsing Link Gare ---
+function isSafeHttpUrl(raw) {
+  try {
+    const u = new URL(raw);
+    return u.protocol === "https:" || u.protocol === "http:";
+  } catch (e) {
+    return false;
+  }
+}
+
+function validateAtleticaMeUrl(raw) {
+  const trimmed = (raw || "").trim();
+  if (!trimmed) {
+    return { valid: true, empty: true, normalized: "", eventId: "" };
+  }
+  if (!isSafeHttpUrl(trimmed)) {
+    return { valid: false, empty: false, normalized: "", eventId: "", message: "Inserisci un URL valido che inizi con https://" };
+  }
+  const parsed = new URL(trimmed);
+  const host = parsed.hostname.toLowerCase();
+  if (host !== "atletica.me" && host !== "www.atletica.me") {
+    return { valid: false, empty: false, normalized: "", eventId: "", message: "Il link deve appartenere a atletica.me (per altri siti usa 'Link utili')." };
+  }
+  const eventMatch = parsed.pathname.match(/^\/manifestazioni\/gara\/(\d+)\/?$/i);
+  return {
+    valid: true,
+    empty: false,
+    normalized: parsed.toString(),
+    eventId: eventMatch ? eventMatch[1] : "",
+    isExactEvent: !!eventMatch
+  };
+}
+
+function updateAtleticaMeUrlHint() {
+  if (!garaAtleticaMeHint || !garaAtleticaMeUrlInput) return;
+  const check = validateAtleticaMeUrl(garaAtleticaMeUrlInput.value);
+  if (check.empty) {
+    garaAtleticaMeHint.textContent = "Facoltativo. Es: https://atletica.me/manifestazioni/gara/79644";
+    garaAtleticaMeHint.style.color = "";
+    if (btnPreviewAtleticaMeUrl) btnPreviewAtleticaMeUrl.classList.add("hidden");
+  } else if (!check.valid) {
+    garaAtleticaMeHint.textContent = `⚠️ ${check.message}`;
+    garaAtleticaMeHint.style.color = "#f87171";
+    if (btnPreviewAtleticaMeUrl) btnPreviewAtleticaMeUrl.classList.add("hidden");
+  } else if (check.isExactEvent) {
+    garaAtleticaMeHint.textContent = `✓ Link gara atletica.me riconosciuto (ID: ${check.eventId})`;
+    garaAtleticaMeHint.style.color = "#34d399";
+    if (btnPreviewAtleticaMeUrl) btnPreviewAtleticaMeUrl.classList.remove("hidden");
+  } else {
+    garaAtleticaMeHint.textContent = "✓ Link atletica.me valido (formato pagina generica).";
+    garaAtleticaMeHint.style.color = "#fcd34d";
+    if (btnPreviewAtleticaMeUrl) btnPreviewAtleticaMeUrl.classList.remove("hidden");
+  }
+}
+
+function parseUsefulLinksInput(raw) {
+  const text = (raw || "").trim();
+  if (!text) return { valid: true, links: [], raw: "" };
+
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const links = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    let label = "";
+    let url = line;
+
+    const pipeIdx = line.indexOf("|");
+    if (pipeIdx > -1) {
+      label = line.substring(0, pipeIdx).trim();
+      url = line.substring(pipeIdx + 1).trim();
+    }
+
+    if (!isSafeHttpUrl(url)) {
+      return {
+        valid: false,
+        links: [],
+        raw: text,
+        message: `Riga ${i + 1} non valida in "Link utili": inserisci un URL che inizi con https:// o http://`
+      };
+    }
+
+    if (!label) {
+      try {
+        label = new URL(url).hostname.replace(/^www\./i, "");
+      } catch (e) {
+        label = "Link";
+      }
+    }
+
+    links.push({ label, url: new URL(url).toString() });
+  }
+
+  return { valid: true, links, raw: text };
+}
+
+function buildGaraLinksHtml(g) {
+  if (!g) return "";
+  const chips = [];
+
+  if (g.atleticaMeUrl && isSafeHttpUrl(g.atleticaMeUrl)) {
+    chips.push(`<a href="${escapeHtml(g.atleticaMeUrl)}" target="_blank" rel="noopener noreferrer" class="gara-link-chip gara-link-atletica">🔗 Gara su atletica.me</a>`);
+  }
+
+  if (Array.isArray(g.usefulLinks)) {
+    g.usefulLinks.forEach(item => {
+      if (item && item.url && isSafeHttpUrl(item.url)) {
+        const label = item.label || "Link utile";
+        chips.push(`<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="gara-link-chip">📎 ${escapeHtml(label)}</a>`);
+      }
+    });
+  }
+
+  if (chips.length === 0) return "";
+  return `<div class="gara-links-row">${chips.join("")}</div>`;
 }
 
 async function saveGaraManifestazione() {
@@ -4127,26 +4277,37 @@ async function saveGaraManifestazione() {
     return;
   }
 
+  // Validazione campi link (entrambi opzionali)
+  const atleticaCheck = validateAtleticaMeUrl(garaAtleticaMeUrlInput ? garaAtleticaMeUrlInput.value : "");
+  if (!atleticaCheck.valid) {
+    showToast(atleticaCheck.message, "error");
+    return;
+  }
+
+  const usefulCheck = parseUsefulLinksInput(garaUsefulLinksInput ? garaUsefulLinksInput.value : "");
+  if (!usefulCheck.valid) {
+    showToast(usefulCheck.message, "error");
+    return;
+  }
+
+  const atleticaMeUrl = atleticaCheck.normalized;
+  const atleticaMeEventId = atleticaCheck.eventId;
+  const usefulLinks = usefulCheck.links;
+  const usefulLinksRaw = usefulCheck.raw;
+
   if (btnSaveGara) btnSaveGara.disabled = true;
 
   try {
     if (editingGaraId) {
-      const existing = allGare.find(g => g.id === editingGaraId);
-      const updated = {
-        ...(existing || {}),
-        id: editingGaraId,
-        name,
-        date,
-        location,
-        notes,
-        updatedAt: serverTimestamp()
-      };
-
       await setDoc(doc(db, "gare", editingGaraId), {
         name,
         date,
         location,
         notes,
+        atleticaMeUrl,
+        atleticaMeEventId,
+        usefulLinks,
+        usefulLinksRaw,
         updatedAt: serverTimestamp()
       }, { merge: true });
 
@@ -4182,7 +4343,19 @@ async function saveGaraManifestazione() {
       }
 
       const idx = allGare.findIndex(g => g.id === editingGaraId);
-      if (idx >= 0) allGare[idx] = { ...allGare[idx], name, date, location, notes };
+      if (idx >= 0) {
+        allGare[idx] = {
+          ...allGare[idx],
+          name,
+          date,
+          location,
+          notes,
+          atleticaMeUrl,
+          atleticaMeEventId,
+          usefulLinks,
+          usefulLinksRaw
+        };
+      }
       saveLocalGareCache();
 
       if (failedCount > 0) {
@@ -4201,6 +4374,10 @@ async function saveGaraManifestazione() {
         date,
         location,
         notes,
+        atleticaMeUrl,
+        atleticaMeEventId,
+        usefulLinks,
+        usefulLinksRaw,
         createdBy: currentUser.uid,
         createdByName: currentUser.displayName || currentUser.email.split("@")[0],
         createdAt: serverTimestamp(),
@@ -4304,6 +4481,7 @@ function renderGareSection() {
             ${g.location ? `<span>📍 ${escapeHtml(g.location)}</span>` : ""}
           </div>
           ${g.notes ? `<div class="gara-item-notes">💬 ${escapeHtml(g.notes)}</div>` : ""}
+          ${buildGaraLinksHtml(g)}
         </div>
         <div class="gara-item-actions">
           <button type="button" class="btn btn-primary btn-xs btn-join-gara">➕ Aggiungi mia gara</button>
@@ -4346,6 +4524,7 @@ function renderDayModalGare(dateIso) {
       <div class="day-modal-gara-info">
         <strong>🏁 ${escapeHtml(g.name)}</strong>
         ${g.location ? `<span class="text-xs text-dim">📍 ${escapeHtml(g.location)}</span>` : ""}
+        ${buildGaraLinksHtml(g)}
       </div>
       <button type="button" class="btn btn-primary btn-xs">➕ Aggiungi mia gara</button>
     `;

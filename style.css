@@ -3093,3 +3093,52 @@ input:focus, textarea:focus {
     justify-content: flex-start;
   }
 }
+
+/* --- Link Gara atletica.me & Link Utili --- */
+.input-with-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.input-with-btn input {
+  flex: 1;
+  min-width: 0;
+}
+
+.gara-links-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.gara-link-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  text-decoration: none;
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.gara-link-chip:hover {
+  background: rgba(56, 189, 248, 0.26);
+  transform: translateY(-1px);
+}
+
+.gara-link-atletica {
+  background: rgba(252, 76, 2, 0.16);
+  color: #ff9c70;
+  border-color: rgba(252, 76, 2, 0.42);
+}
+
+.gara-link-atletica:hover {
+  background: rgba(252, 76, 2, 0.28);
+}

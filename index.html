@@ -410,6 +410,23 @@
               <label for="garaNotes">Note / Info ritrovo (opzionale)</label>
               <input type="text" id="garaNotes" placeholder="es. Ritrovo ore 13:30, conferma iscrizione..." />
             </div>
+            <div class="form-row">
+              <div class="form-group flex-1">
+                <label for="garaAtleticaMeUrl">Link gara su atletica.me (opzionale)</label>
+                <div class="input-with-btn">
+                  <input type="url" id="garaAtleticaMeUrl" placeholder="https://atletica.me/manifestazioni/gara/79644" />
+                  <button type="button" id="btnPreviewAtleticaMeUrl" class="btn btn-secondary btn-sm hidden" title="Apri link in una nuova scheda per verificarlo">🔎 Apri</button>
+                </div>
+                <div id="garaAtleticaMeHint" class="text-xs text-dim" style="margin-top: 4px;">Facoltativo. Es: https://atletica.me/manifestazioni/gara/79644</div>
+              </div>
+            </div>
+            <div class="form-group">
+              <div class="label-with-hint">
+                <label for="garaUsefulLinks">Link utili (opzionale)</label>
+                <span class="form-hint">Un link per riga. Puoi scrivere <code>Etichetta | https://...</code> oppure solo l'URL.</span>
+              </div>
+              <textarea id="garaUsefulLinks" rows="2" placeholder="Regolamento | https://...&#10;Iscritti | https://..."></textarea>
+            </div>
             <div class="form-actions">
               <button type="button" id="btnCancelGaraEdit" class="btn btn-secondary btn-sm hidden">Annulla Modifica</button>
               <button type="submit" id="btnSaveGara" class="btn btn-primary btn-sm">🏁 Pubblica Manifestazione</button>
