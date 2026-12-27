@@ -1,5 +1,5 @@
 // sw.js - Service Worker per Training Tracker PWA
-const CACHE_NAME = "training-tracker-shell-v1";
+const CACHE_NAME = "training-tracker-shell-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -10,8 +10,7 @@ const APP_SHELL = [
   "./icons/icon-192.png",
   "./icons/icon-512.png",
   "./icons/icon-maskable-512.png",
-  "./icons/apple-touch-icon.png",
-  "./icons/icon.svg"
+  "./icons/apple-touch-icon.png"
 ];
 
 self.addEventListener("install", (event) => {
