@@ -250,6 +250,7 @@
                 <option value="balzi">🦘 Balzi</option>
                 <option value="gradoni">🪜 Gradoni</option>
                 <option value="fondo_lento">👟 Fondo Lento</option>
+                <option value="gara">🏁 Gara</option>
                 <option value="sci">⛷️ Sci (Allenatore)</option>
                 <option value="nuoto">🏊 Nuoto (Jolly Allenatore)</option>
               </select>
@@ -373,6 +374,52 @@
               </button>
             </div>
           </form>
+        </div>
+
+        <!-- Sezione Gare & Manifestazioni (integrata insieme agli allenamenti) -->
+        <div class="card gare-section-card" id="gareSectionCard">
+          <div class="card-header">
+            <div>
+              <h2>🏁 Gare & Manifestazioni</h2>
+              <p class="text-dim text-sm">I coach inseriscono la manifestazione; ogni atleta aggiunge la/le proprie discipline (anche più di una nello stesso giorno).</p>
+            </div>
+            <span class="badge gare-badge" id="gareCountBadge">0 gare</span>
+          </div>
+
+          <!-- Form creazione/modifica manifestazione (solo Coach / Admin) -->
+          <form id="garaCoachForm" class="gara-coach-form hidden">
+            <div class="gara-form-header">
+              <span class="gara-form-title" id="garaFormTitle">➕ Nuova Manifestazione (Coach / Admin)</span>
+              <span class="badge badge-accent">🔒 Solo Coach & Admin</span>
+            </div>
+            <div class="form-row">
+              <div class="form-group flex-2">
+                <label for="garaName">Nome Manifestazione *</label>
+                <input type="text" id="garaName" placeholder="es. Meeting di Milano, Campionati Regionali..." required />
+              </div>
+              <div class="form-group flex-1">
+                <label for="garaDate">Data *</label>
+                <input type="date" id="garaDate" required />
+              </div>
+              <div class="form-group flex-2">
+                <label for="garaLocation">Luogo (opzionale)</label>
+                <input type="text" id="garaLocation" placeholder="es. Arena Civica, Milano" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="garaNotes">Note / Info ritrovo (opzionale)</label>
+              <input type="text" id="garaNotes" placeholder="es. Ritrovo ore 13:30, conferma iscrizione..." />
+            </div>
+            <div class="form-actions">
+              <button type="button" id="btnCancelGaraEdit" class="btn btn-secondary btn-sm hidden">Annulla Modifica</button>
+              <button type="submit" id="btnSaveGara" class="btn btn-primary btn-sm">🏁 Pubblica Manifestazione</button>
+            </div>
+          </form>
+
+          <!-- Lista Manifestazioni -->
+          <div id="gareListContainer" class="gare-list-container">
+            <p class="text-dim text-sm">Nessuna manifestazione ancora inserita.</p>
+          </div>
         </div>
       </section>
 
@@ -866,6 +913,16 @@
           </div>
         </div>
 
+        <!-- Sezione Manifestazioni / Gare in programma in questo giorno -->
+        <div id="dayModalGareSection" class="day-modal-gare-section hidden">
+          <div class="day-gare-header">
+            <span class="day-gare-title">🏁 Gare in programma oggi</span>
+          </div>
+          <div id="dayModalGareList" class="day-modal-gare-list">
+            <!-- Popolato da JS -->
+          </div>
+        </div>
+
         <div id="dayModalBody">
           <!-- Renderizzato da JS -->
         </div>
@@ -912,6 +969,54 @@
             Più tardi (Ricordamelo al prossimo accesso)
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================== -->
+  <!-- MODALE: AGGIUNGI / MODIFICA GARA ATLETA    -->
+  <!-- ========================================== -->
+  <div id="joinGaraModal" class="modal-overlay hidden">
+    <div class="modal-content auth-modal-box" style="max-width: 480px;">
+      <div class="modal-header">
+        <h3 id="joinGaraModalTitle">🏁 Aggiungi la tua Gara</h3>
+        <button type="button" id="btnCloseJoinGaraModal" class="btn-modal-close">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <form id="joinGaraForm">
+          <div class="form-group">
+            <label for="joinGaraSelect">Manifestazione *</label>
+            <select id="joinGaraSelect" class="form-select" required></select>
+          </div>
+
+          <div class="form-group">
+            <label for="joinGaraDiscipline">Disciplina *</label>
+            <select id="joinGaraDiscipline" class="form-select" required>
+              <option value="60m">60m</option>
+              <option value="100m">100m</option>
+              <option value="200m">200m</option>
+              <option value="400m">400m</option>
+              <option value="4x100">4x100</option>
+              <option value="4x400">4x400</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="joinGaraTime">Tempo (opzionale)</label>
+            <input type="text" id="joinGaraTime" class="font-mono" placeholder="es. 11.12 (puoi inserirlo anche dopo la gara)" />
+          </div>
+
+          <div class="form-group">
+            <label for="joinGaraNotes">Note (opzionale)</label>
+            <textarea id="joinGaraNotes" rows="2" placeholder="Sensazioni, meteo, scarpe, obiettivi..."></textarea>
+          </div>
+
+          <div class="form-actions" style="margin-top: 16px;">
+            <button type="button" id="btnCancelJoinGara" class="btn btn-secondary">Annulla</button>
+            <button type="submit" id="btnSaveJoinGara" class="btn btn-primary">💾 Salva Gara</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>

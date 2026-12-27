@@ -186,8 +186,21 @@ export const CATEGORIES = {
     color: "#F1F5F9",
     icon: "🛌",
     coachOnly: false
+  },
+  gara: {
+    id: "gara",
+    label: "Gara",
+    accent: "#F59E0B",
+    bg: "#FEF3C7",
+    border: "#D97706",
+    color: "#78350F",
+    icon: "🏁",
+    coachOnly: false,
+    dedicatedFlow: true
   }
 };
+
+const RACE_DISCIPLINES = ["60m", "100m", "200m", "400m", "4x100", "4x400"];
 
 // --- 3. ROSTER UTENTI: SOLO ALLENATORE, SAMUELE ADMIN & ATLETI REALI (MARCO E GIULIA RIMOSSI) ---
 let registeredUsers = {
@@ -225,6 +238,9 @@ let viewMode = "single"; // 'single' (scheda singolo atleta) | 'all' (tutta la s
 let allWorkouts = [];
 let allPagelle = [];
 let allCarrello = {}; // Key: "YYYY-MM-DD" -> { id, date, helperIds: [], helperNames: [], updatedAt, updatedBy }
+let allGare = []; // Manifestazioni create da Coach/Admin
+let editingGaraId = null;
+let editingRaceWorkoutId = null;
 let carrelloSortMode = "least"; // "least" (chi non aiuta mai in cima) | "most" (chi aiuta di più)
 let currentModalDateIso = "";
 let selectedCarrelloUids = new Set();
@@ -276,6 +292,7 @@ let unsubscribeCoachConfig = null;
 let unsubscribeUsers = null;
 let unsubscribePagelle = null;
 let unsubscribeCarrello = null;
+let unsubscribeGare = null;
 let editingWorkoutId = null; // ID dell'allenamento attualmente in fase di modifica
 
 // --- 5. RIFERIMENTI DOM ---
@@ -432,6 +449,30 @@ const btnManualBackup = document.getElementById("btnManualBackup");
 const btnManualRestore = document.getElementById("btnManualRestore");
 const inputRestoreBackup = document.getElementById("inputRestoreBackup");
 
+// Gare & Manifestazioni DOM Elements
+const gareCountBadge = document.getElementById("gareCountBadge");
+const garaCoachForm = document.getElementById("garaCoachForm");
+const garaFormTitle = document.getElementById("garaFormTitle");
+const garaNameInput = document.getElementById("garaName");
+const garaDateInput = document.getElementById("garaDate");
+const garaLocationInput = document.getElementById("garaLocation");
+const garaNotesInput = document.getElementById("garaNotes");
+const btnCancelGaraEdit = document.getElementById("btnCancelGaraEdit");
+const btnSaveGara = document.getElementById("btnSaveGara");
+const gareListContainer = document.getElementById("gareListContainer");
+const dayModalGareSection = document.getElementById("dayModalGareSection");
+const dayModalGareList = document.getElementById("dayModalGareList");
+const joinGaraModal = document.getElementById("joinGaraModal");
+const joinGaraModalTitle = document.getElementById("joinGaraModalTitle");
+const btnCloseJoinGaraModal = document.getElementById("btnCloseJoinGaraModal");
+const joinGaraForm = document.getElementById("joinGaraForm");
+const joinGaraSelect = document.getElementById("joinGaraSelect");
+const joinGaraDiscipline = document.getElementById("joinGaraDiscipline");
+const joinGaraTime = document.getElementById("joinGaraTime");
+const joinGaraNotes = document.getElementById("joinGaraNotes");
+const btnCancelJoinGara = document.getElementById("btnCancelJoinGara");
+const btnSaveJoinGara = document.getElementById("btnSaveJoinGara");
+
 // Toast
 const toast = document.getElementById("toast");
 
@@ -447,6 +488,7 @@ document.addEventListener("DOMContentLoaded", () => {
   setupEventListeners();
   setupPagelleEventListeners();
   setupCarrelloEventListeners();
+  setupGareEventListeners();
   setupAdminBackupEventListeners();
   updateAthleteDropdowns();
   updateAthleteSwitcherUI();
@@ -528,6 +570,21 @@ function loadLocalState() {
       allCarrello = {};
     }
   }
+
+  const cachedGare = localStorage.getItem("tt_gare");
+  if (cachedGare) {
+    try {
+      allGare = JSON.parse(cachedGare);
+    } catch (e) {
+      allGare = [];
+    }
+  }
+}
+
+function saveLocalGareCache() {
+  try {
+    localStorage.setItem("tt_gare", JSON.stringify(allGare));
+  } catch (e) {}
 }
 
 function saveLocalWorkoutsCache() {
@@ -550,6 +607,7 @@ function startFirestoreListeners() {
   listenToFirestore();
   listenToPagelle();
   listenToCarrello();
+  listenToGare();
 }
 
 function stopFirestoreListeners() {
@@ -558,6 +616,7 @@ function stopFirestoreListeners() {
   if (unsubscribeUsers) { unsubscribeUsers(); unsubscribeUsers = null; }
   if (unsubscribePagelle) { unsubscribePagelle(); unsubscribePagelle = null; }
   if (unsubscribeCarrello) { unsubscribeCarrello(); unsubscribeCarrello = null; }
+  if (unsubscribeGare) { unsubscribeGare(); unsubscribeGare = null; }
 }
 
 async function listenToCoachConfig() {
@@ -1199,6 +1258,7 @@ function refreshActiveViews() {
   renderCalendar();
   renderWorkoutsFeed();
   renderTeamOverview();
+  renderGareSection();
   if (appRole === "admin" || appRole === "allenatore") {
     renderCoachPagelle();
   }
@@ -1382,6 +1442,20 @@ function createWeekDayCell(weekdayName, cellDate, isToday = false, dayWorkouts =
 
   cell.appendChild(carrelloBadge);
 
+  // Badge Manifestazioni / Gare del giorno (una badge per ogni manifestazione in programma)
+  const dayGare = allGare.filter(g => g && g.date === dateIso);
+  dayGare.forEach(g => {
+    const garaBadge = document.createElement("div");
+    garaBadge.className = "week-gara-badge";
+    garaBadge.title = `Manifestazione: ${g.name}${g.location ? ' — ' + g.location : ''}. Clicca per aggiungere la tua gara.`;
+    garaBadge.innerHTML = `<span class="gara-badge-icon">🏁</span> <span class="gara-badge-name">${escapeHtml(g.name)}</span>`;
+    garaBadge.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openDayDetailModal(cellDate, getDayWorkoutsForCurrentView(dateIso));
+    });
+    cell.appendChild(garaBadge);
+  });
+
   // Contenitore delle sessioni
   const workoutsContainer = document.createElement("div");
   workoutsContainer.className = "week-workouts-container";
@@ -1562,9 +1636,16 @@ function createMonthCalendarCell(dayNumber, isOtherMonth, cellDate, isToday = fa
     carrelloIndicator = `<span class="cal-month-cart-badge" title="Carrello messo via da: ${escapeHtml(names)}">🛒</span>`;
   }
 
+  const dayGareMonth = !isOtherMonth ? allGare.filter(g => g && g.date === dateIso) : [];
+  let garaIndicator = "";
+  if (dayGareMonth.length > 0) {
+    const garaTitles = dayGareMonth.map(g => g.name).join(" • ");
+    garaIndicator = `<span class="cal-month-gara-badge" title="Gare in programma: ${escapeHtml(garaTitles)}">🏁</span>`;
+  }
+
   topRow.innerHTML = `
     <span class="day-number">${dayNumber}</span>
-    ${carrelloIndicator}
+    <span class="cell-top-icons">${garaIndicator}${carrelloIndicator}</span>
   `;
   cell.appendChild(topRow);
 
@@ -1915,6 +1996,12 @@ function startEditWorkout(w) {
     dayDetailModal.classList.add("hidden");
   }
 
+  // Se è una gara collegata a una manifestazione, apri il modale gara dedicato
+  if (Array.isArray(w.categories) && w.categories.includes("gara") && w.garaId) {
+    openJoinGaraModal(w.garaId, w);
+    return;
+  }
+
   editingWorkoutId = w.id;
 
   // Passa al tab di registrazione
@@ -1996,6 +2083,9 @@ function renderCategoryChips() {
   const isCoachOrAdmin = (appRole === "admin" || appRole === "allenatore" || activeAthleteId === "allenatore" || (coachInfo && activeAthleteId === coachInfo.uid));
 
   Object.values(CATEGORIES).forEach(cat => {
+    if (cat.dedicatedFlow) {
+      return;
+    }
     if (cat.coachOnly && !isCoachOrAdmin) {
       return;
     }
@@ -2323,6 +2413,7 @@ function openDayDetailModal(dateObj, dayWorkouts) {
 
   currentModalDateIso = formatDateToISO(dateObj);
   setupDayModalCarrello(currentModalDateIso);
+  renderDayModalGare(currentModalDateIso);
 
   dayModalBody.innerHTML = "";
 
@@ -2685,6 +2776,9 @@ function updateCoachTabVisibility() {
         if (calTab) calTab.click();
       }
     }
+  }
+  if (garaCoachForm) {
+    garaCoachForm.classList.toggle("hidden", !isCoachOrAdmin);
   }
 }
 
@@ -3659,11 +3753,12 @@ async function downloadCompleteBackup(isManual = false) {
 
   try {
     // Recupera in parallelo tutte le collezioni e configurazioni
-    const [workoutsSnap, usersSnap, pagelleSnap, carrelloSnap, coachSnap] = await Promise.all([
+    const [workoutsSnap, usersSnap, pagelleSnap, carrelloSnap, gareSnap, coachSnap] = await Promise.all([
       getDocs(collection(db, "workouts")),
       getDocs(collection(db, "users")),
       getDocs(collection(db, "pagelle")),
       getDocs(collection(db, "carrello")),
+      getDocs(collection(db, "gare")),
       getDoc(doc(db, "config", "coach"))
     ]);
 
@@ -3679,6 +3774,9 @@ async function downloadCompleteBackup(isManual = false) {
     const carrelloList = [];
     carrelloSnap.forEach(d => carrelloList.push({ id: d.id, ...d.data() }));
 
+    const gareList = [];
+    gareSnap.forEach(d => gareList.push({ id: d.id, ...d.data() }));
+
     const coachData = coachSnap.exists() ? coachSnap.data() : null;
 
     const now = new Date();
@@ -3688,7 +3786,7 @@ async function downloadCompleteBackup(isManual = false) {
     const backupPayload = {
       meta: {
         appName: "Training Tracker - Atletica & Velocità",
-        version: "1.0",
+        version: "1.1",
         exportedAt: dateIso,
         exportedBy: currentUser ? (currentUser.displayName || currentUser.email) : "Samuele Mariani (Admin)",
         exportedByUid: currentUser ? currentUser.uid : "admin",
@@ -3697,6 +3795,7 @@ async function downloadCompleteBackup(isManual = false) {
           users: usersList.length,
           pagelle: pagelleList.length,
           carrello: carrelloList.length,
+          gare: gareList.length,
           hasCoachConfig: !!coachData
         }
       },
@@ -3705,6 +3804,7 @@ async function downloadCompleteBackup(isManual = false) {
         users: usersList,
         pagelle: pagelleList,
         carrello: carrelloList,
+        gare: gareList,
         config: {
           coach: coachData
         }
@@ -3773,15 +3873,16 @@ async function restoreBackupFromJson(backupData) {
     return false;
   }
 
-  const { workouts, users, pagelle, carrello, config } = backupData.data;
+  const { workouts, users, pagelle, carrello, gare, config } = backupData.data;
 
   const wCount = workouts ? workouts.length : 0;
   const uCount = users ? users.length : 0;
   const pCount = pagelle ? pagelle.length : 0;
   const cCount = carrello ? carrello.length : 0;
+  const gCount = gare ? gare.length : 0;
   const exportDate = backupData.meta && backupData.meta.exportedAt ? new Date(backupData.meta.exportedAt).toLocaleString("it-IT") : "Data sconosciuta";
 
-  const confirmMsg = `⚠️ ATTENZIONE: Stai per sovrascrivere/ripristinare il database dal backup del ${exportDate}.\n\nDati contenuti nel file:\n- ${wCount} Allenamenti\n- ${uCount} Utenti\n- ${pCount} Verdetti Coach\n- ${cCount} Date Carrello\n\nVuoi procedere con il ripristino di tutti i dati?`;
+  const confirmMsg = `⚠️ ATTENZIONE: Stai per sovrascrivere/ripristinare il database dal backup del ${exportDate}.\n\nDati contenuti nel file:\n- ${wCount} Allenamenti\n- ${uCount} Utenti\n- ${pCount} Verdetti Coach\n- ${cCount} Date Carrello\n- ${gCount} Manifestazioni (Gare)\n\nVuoi procedere con il ripristino di tutti i dati?`;
   if (!confirm(confirmMsg)) {
     showToast("Ripristino annullato.", "info");
     return false;
@@ -3824,6 +3925,14 @@ async function restoreBackupFromJson(backupData) {
       for (const c of carrello) {
         const { id, ...cData } = c;
         if (id) await setDoc(doc(db, "carrello", id), cData);
+      }
+    }
+
+    // 6. Ripristino Gare / Manifestazioni
+    if (gare && Array.isArray(gare)) {
+      for (const g of gare) {
+        const { id, ...gData } = g;
+        if (id) await setDoc(doc(db, "gare", id), gData);
       }
     }
 
@@ -3911,6 +4020,522 @@ function showToast(message, type = "success") {
   setTimeout(() => {
     toast.className = "toast";
   }, 3500);
+}
+
+// --- 24. GESTIONE GARE & MANIFESTAZIONI ---
+function listenToGare() {
+  try {
+    const q = query(collection(db, "gare"), orderBy("date", "desc"));
+    unsubscribeGare = onSnapshot(q, (snapshot) => {
+      const list = [];
+      snapshot.forEach((docSnap) => {
+        list.push({ id: docSnap.id, ...docSnap.data() });
+      });
+      allGare = list;
+      saveLocalGareCache();
+      renderGareSection();
+      renderCalendar();
+      if (dayDetailModal && !dayDetailModal.classList.contains("hidden") && currentModalDateIso) {
+        renderDayModalGare(currentModalDateIso);
+      }
+    }, (err) => {
+      console.warn("Firestore gare snapshot error:", err);
+    });
+  } catch (err) {
+    console.warn("Errore listener gare:", err);
+  }
+}
+
+function setupGareEventListeners() {
+  if (garaDateInput && !garaDateInput.value) {
+    garaDateInput.value = formatDateToISO(new Date());
+  }
+
+  if (garaCoachForm) {
+    garaCoachForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await saveGaraManifestazione();
+    });
+  }
+
+  if (btnCancelGaraEdit) {
+    btnCancelGaraEdit.addEventListener("click", resetGaraForm);
+  }
+
+  if (btnCloseJoinGaraModal) {
+    btnCloseJoinGaraModal.addEventListener("click", closeJoinGaraModal);
+  }
+  if (btnCancelJoinGara) {
+    btnCancelJoinGara.addEventListener("click", closeJoinGaraModal);
+  }
+  if (joinGaraModal) {
+    joinGaraModal.addEventListener("click", (e) => {
+      if (e.target === joinGaraModal) closeJoinGaraModal();
+    });
+  }
+
+  if (joinGaraForm) {
+    joinGaraForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await saveAthleteRaceEntry();
+    });
+  }
+}
+
+function isCoachOrAdminUser() {
+  return appRole === "admin" || appRole === "allenatore" || (coachInfo && coachInfo.uid && currentUser && coachInfo.uid === currentUser.uid);
+}
+
+function resetGaraForm() {
+  editingGaraId = null;
+  if (garaCoachForm) garaCoachForm.reset();
+  if (garaDateInput) garaDateInput.value = formatDateToISO(new Date());
+  if (garaFormTitle) garaFormTitle.textContent = "➕ Nuova Manifestazione (Coach / Admin)";
+  if (btnSaveGara) btnSaveGara.textContent = "🏁 Pubblica Manifestazione";
+  if (btnCancelGaraEdit) btnCancelGaraEdit.classList.add("hidden");
+}
+
+function startEditGara(g) {
+  if (!isCoachOrAdminUser()) {
+    showToast("Solo Coach o Admin possono modificare le manifestazioni!", "error");
+    return;
+  }
+  editingGaraId = g.id;
+  if (garaNameInput) garaNameInput.value = g.name || "";
+  if (garaDateInput) garaDateInput.value = g.date || formatDateToISO(new Date());
+  if (garaLocationInput) garaLocationInput.value = g.location || "";
+  if (garaNotesInput) garaNotesInput.value = g.notes || "";
+  if (garaFormTitle) garaFormTitle.textContent = "✏️ Modifica Manifestazione";
+  if (btnSaveGara) btnSaveGara.textContent = "💾 Salva Modifiche Gara";
+  if (btnCancelGaraEdit) btnCancelGaraEdit.classList.remove("hidden");
+  if (garaCoachForm) garaCoachForm.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function saveGaraManifestazione() {
+  if (!currentUser || !isCoachOrAdminUser()) {
+    showToast("Solo Coach o Admin possono inserire o modificare manifestazioni!", "error");
+    return;
+  }
+
+  const name = (garaNameInput && garaNameInput.value ? garaNameInput.value : "").trim();
+  const date = garaDateInput ? garaDateInput.value : "";
+  const location = (garaLocationInput && garaLocationInput.value ? garaLocationInput.value : "").trim();
+  const notes = (garaNotesInput && garaNotesInput.value ? garaNotesInput.value : "").trim();
+
+  if (!name || !date) {
+    showToast("Inserisci nome e data della manifestazione!", "error");
+    return;
+  }
+
+  if (btnSaveGara) btnSaveGara.disabled = true;
+
+  try {
+    if (editingGaraId) {
+      const existing = allGare.find(g => g.id === editingGaraId);
+      const updated = {
+        ...(existing || {}),
+        id: editingGaraId,
+        name,
+        date,
+        location,
+        notes,
+        updatedAt: serverTimestamp()
+      };
+
+      await setDoc(doc(db, "gare", editingGaraId), {
+        name,
+        date,
+        location,
+        notes,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+
+      // Propagazione a cascata sulle partecipazioni collegate in /workouts
+      const linked = allWorkouts.filter(w => w.garaId === editingGaraId && Array.isArray(w.categories) && w.categories.includes("gara"));
+      let propagatedCount = 0;
+      let failedCount = 0;
+      for (const w of linked) {
+        const disc = w.discipline || "Gara";
+        const newTitle = `${name} — ${disc}`;
+        const newSpecifiche = `${disc} • ${name}`;
+        try {
+          await setDoc(doc(db, "workouts", w.id), {
+            garaName: name,
+            date,
+            title: newTitle,
+            specifiche: newSpecifiche,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+          w.garaName = name;
+          w.date = date;
+          w.title = newTitle;
+          w.specifiche = newSpecifiche;
+          propagatedCount++;
+        } catch (err) {
+          console.warn("Propagazione gara fallita per workout:", w.id, err);
+          failedCount++;
+        }
+      }
+
+      if (linked.length > 0) {
+        saveLocalWorkoutsCache();
+      }
+
+      const idx = allGare.findIndex(g => g.id === editingGaraId);
+      if (idx >= 0) allGare[idx] = { ...allGare[idx], name, date, location, notes };
+      saveLocalGareCache();
+
+      if (failedCount > 0) {
+        showToast(`Manifestazione aggiornata (${propagatedCount} gare aggiornate, ${failedCount} non aggiornate).`, "info");
+      } else if (propagatedCount > 0) {
+        showToast(`Manifestazione e ${propagatedCount} ${propagatedCount === 1 ? 'gara collegata aggiornata' : 'gare collegate aggiornate'}! 🏁`, "success");
+      } else {
+        showToast("Manifestazione aggiornata! 🏁", "success");
+      }
+      resetGaraForm();
+    } else {
+      const newId = `gara_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const garaData = {
+        id: newId,
+        name,
+        date,
+        location,
+        notes,
+        createdBy: currentUser.uid,
+        createdByName: currentUser.displayName || currentUser.email.split("@")[0],
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      };
+
+      await setDoc(doc(db, "gare", newId), garaData);
+      allGare.unshift({ ...garaData, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+      saveLocalGareCache();
+      showToast(`Manifestazione "${name}" pubblicata! 🏁`, "success");
+      resetGaraForm();
+    }
+
+    refreshActiveViews();
+  } catch (err) {
+    console.error("Errore salvataggio manifestazione:", err);
+    showToast("Errore salvataggio manifestazione: " + err.message, "error");
+  } finally {
+    if (btnSaveGara) btnSaveGara.disabled = false;
+  }
+}
+
+async function deleteGaraManifestazione(g) {
+  if (!isCoachOrAdminUser()) {
+    showToast("Solo Coach o Admin possono eliminare le manifestazioni!", "error");
+    return;
+  }
+  const linkedCount = allWorkouts.filter(w => w.garaId === g.id).length;
+  const warningText = linkedCount > 0
+    ? `\n\nNota: ci sono già ${linkedCount} ${linkedCount === 1 ? 'gara inserita' : 'gare inserite'} dagli atleti (resteranno nei loro diari come storico).`
+    : "";
+  if (!confirm(`Vuoi eliminare la manifestazione "${g.name}" del ${g.date}?${warningText}`)) {
+    return;
+  }
+  try {
+    await deleteDoc(doc(db, "gare", g.id));
+    allGare = allGare.filter(item => item.id !== g.id);
+    saveLocalGareCache();
+    if (editingGaraId === g.id) resetGaraForm();
+    showToast(`Manifestazione "${g.name}" eliminata.`, "info");
+    refreshActiveViews();
+  } catch (err) {
+    console.error("Errore eliminazione manifestazione:", err);
+    showToast("Errore eliminazione manifestazione: " + err.message, "error");
+  }
+}
+
+function renderGareSection() {
+  if (garaCoachForm) {
+    garaCoachForm.classList.toggle("hidden", !isCoachOrAdminUser());
+  }
+  if (gareCountBadge) {
+    gareCountBadge.textContent = `${allGare.length} ${allGare.length === 1 ? 'gara' : 'gare'}`;
+  }
+  if (!gareListContainer) return;
+  gareListContainer.innerHTML = "";
+
+  if (allGare.length === 0) {
+    gareListContainer.innerHTML = `<p class="text-dim text-sm">Nessuna manifestazione ancora inserita. Quando il Coach o l'Admin pubblicano una gara, comparirà qui e sul calendario.</p>`;
+    return;
+  }
+
+  const todayIso = formatDateToISO(new Date());
+  const upcoming = allGare.filter(g => g.date >= todayIso).sort((a, b) => a.date.localeCompare(b.date));
+  const past = allGare.filter(g => g.date < todayIso).sort((a, b) => b.date.localeCompare(a.date));
+  const ordered = [...upcoming, ...past];
+
+  ordered.forEach(g => {
+    const isPast = g.date < todayIso;
+    const d = new Date(g.date + "T00:00:00");
+    const dateLabel = d.toLocaleDateString("it-IT", { weekday: "short", day: "numeric", month: "long", year: "numeric" });
+
+    const participants = allWorkouts.filter(w => w.garaId === g.id && Array.isArray(w.categories) && w.categories.includes("gara"));
+    const participantsHtml = participants.length > 0
+      ? participants.map(w => {
+          const athName = w.userName || (registeredUsers[w.userId] ? registeredUsers[w.userId].name : "Atleta");
+          const disc = w.discipline || "Gara";
+          const timeText = w.tempiCarichi ? ` • <strong>${escapeHtml(w.tempiCarichi)}</strong>` : "";
+          return `<span class="gara-participant-chip">🏁 ${escapeHtml(athName)}: ${escapeHtml(disc)}${timeText}</span>`;
+        }).join("")
+      : `<span class="text-dim text-xs">Nessun atleta ha ancora segnato la propria gara.</span>`;
+
+    const coachActions = isCoachOrAdminUser()
+      ? `
+        <button type="button" class="btn-action-edit btn-edit-gara" title="Modifica manifestazione">✏️</button>
+        <button type="button" class="btn-action-del btn-del-gara" title="Elimina manifestazione">🗑️</button>
+      `
+      : "";
+
+    const card = document.createElement("div");
+    card.className = `gara-item-card ${isPast ? 'is-past' : 'is-upcoming'}`;
+    card.innerHTML = `
+      <div class="gara-item-top">
+        <div class="gara-item-info">
+          <div class="gara-item-title-row">
+            <span class="gara-item-name">🏁 ${escapeHtml(g.name)}</span>
+            <span class="badge ${isPast ? '' : 'gara-badge'}">${isPast ? 'Conclusa' : 'In programma'}</span>
+          </div>
+          <div class="gara-item-meta">
+            <span>📅 ${escapeHtml(dateLabel)}</span>
+            ${g.location ? `<span>📍 ${escapeHtml(g.location)}</span>` : ""}
+          </div>
+          ${g.notes ? `<div class="gara-item-notes">💬 ${escapeHtml(g.notes)}</div>` : ""}
+        </div>
+        <div class="gara-item-actions">
+          <button type="button" class="btn btn-primary btn-xs btn-join-gara">➕ Aggiungi mia gara</button>
+          ${coachActions}
+        </div>
+      </div>
+      <div class="gara-participants-row">
+        ${participantsHtml}
+      </div>
+    `;
+
+    card.querySelector(".btn-join-gara").addEventListener("click", () => {
+      openJoinGaraModal(g.id, null);
+    });
+    const btnEdit = card.querySelector(".btn-edit-gara");
+    if (btnEdit) btnEdit.addEventListener("click", () => startEditGara(g));
+    const btnDel = card.querySelector(".btn-del-gara");
+    if (btnDel) btnDel.addEventListener("click", () => deleteGaraManifestazione(g));
+
+    gareListContainer.appendChild(card);
+  });
+}
+
+function renderDayModalGare(dateIso) {
+  if (!dayModalGareSection || !dayModalGareList) return;
+  const dayGare = allGare.filter(g => g && g.date === dateIso);
+  if (dayGare.length === 0) {
+    dayModalGareSection.classList.add("hidden");
+    dayModalGareList.innerHTML = "";
+    return;
+  }
+
+  dayModalGareSection.classList.remove("hidden");
+  dayModalGareList.innerHTML = "";
+
+  dayGare.forEach(g => {
+    const row = document.createElement("div");
+    row.className = "day-modal-gara-item";
+    row.innerHTML = `
+      <div class="day-modal-gara-info">
+        <strong>🏁 ${escapeHtml(g.name)}</strong>
+        ${g.location ? `<span class="text-xs text-dim">📍 ${escapeHtml(g.location)}</span>` : ""}
+      </div>
+      <button type="button" class="btn btn-primary btn-xs">➕ Aggiungi mia gara</button>
+    `;
+    row.querySelector("button").addEventListener("click", () => {
+      openJoinGaraModal(g.id, null);
+    });
+    dayModalGareList.appendChild(row);
+  });
+}
+
+function openJoinGaraModal(garaId = null, existingWorkout = null) {
+  if (!currentUser) {
+    showToast("Effettua l'accesso per registrare una gara!", "error");
+    openAuthModal();
+    return;
+  }
+  if (!joinGaraModal || !joinGaraSelect) return;
+
+  if (allGare.length === 0 && !existingWorkout) {
+    showToast("Nessuna manifestazione disponibile: chiedi al Coach di inserirla prima!", "info");
+    return;
+  }
+
+  editingRaceWorkoutId = existingWorkout ? existingWorkout.id : null;
+
+  // Popola menu a tendina manifestazioni
+  joinGaraSelect.innerHTML = "";
+  const sortedGare = [...allGare].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+  sortedGare.forEach(g => {
+    const opt = document.createElement("option");
+    opt.value = g.id;
+    opt.textContent = `${g.date} — ${g.name}${g.location ? ' (' + g.location + ')' : ''}`;
+    joinGaraSelect.appendChild(opt);
+  });
+
+  if (existingWorkout && existingWorkout.garaId && !sortedGare.some(g => g.id === existingWorkout.garaId)) {
+    const fallbackOpt = document.createElement("option");
+    fallbackOpt.value = existingWorkout.garaId;
+    fallbackOpt.textContent = `${existingWorkout.date} — ${existingWorkout.garaName || "Manifestazione"}`;
+    joinGaraSelect.appendChild(fallbackOpt);
+  }
+
+  const targetGaraId = existingWorkout ? existingWorkout.garaId : (garaId || (sortedGare[0] ? sortedGare[0].id : ""));
+  joinGaraSelect.value = targetGaraId;
+  joinGaraSelect.disabled = !!existingWorkout;
+
+  if (joinGaraDiscipline) {
+    joinGaraDiscipline.value = (existingWorkout && RACE_DISCIPLINES.includes(existingWorkout.discipline))
+      ? existingWorkout.discipline
+      : "100m";
+  }
+  if (joinGaraTime) joinGaraTime.value = existingWorkout ? (existingWorkout.tempiCarichi || "") : "";
+  if (joinGaraNotes) joinGaraNotes.value = existingWorkout ? (existingWorkout.notes || "") : "";
+
+  if (joinGaraModalTitle) {
+    joinGaraModalTitle.textContent = existingWorkout ? "✏️ Modifica la tua Gara" : "🏁 Aggiungi la tua Gara";
+  }
+  if (btnSaveJoinGara) {
+    btnSaveJoinGara.textContent = existingWorkout ? "💾 Salva Modifiche" : "💾 Salva Gara";
+  }
+
+  joinGaraModal.classList.remove("hidden");
+}
+
+function closeJoinGaraModal() {
+  editingRaceWorkoutId = null;
+  if (joinGaraModal) joinGaraModal.classList.add("hidden");
+  if (joinGaraSelect) joinGaraSelect.disabled = false;
+}
+
+async function saveAthleteRaceEntry() {
+  if (!currentUser) {
+    showToast("Effettua l'accesso per salvare la gara!", "error");
+    return;
+  }
+
+  const garaId = joinGaraSelect ? joinGaraSelect.value : "";
+  const discipline = joinGaraDiscipline ? joinGaraDiscipline.value : "100m";
+  const resultTime = (joinGaraTime && joinGaraTime.value ? joinGaraTime.value : "").trim();
+  const notes = (joinGaraNotes && joinGaraNotes.value ? joinGaraNotes.value : "").trim();
+
+  if (!garaId || !RACE_DISCIPLINES.includes(discipline)) {
+    showToast("Seleziona manifestazione e disciplina valide!", "error");
+    return;
+  }
+
+  const garaObj = allGare.find(g => g.id === garaId);
+  const existing = editingRaceWorkoutId ? allWorkouts.find(w => w.id === editingRaceWorkoutId) : null;
+
+  if (!garaObj && !existing) {
+    showToast("Manifestazione non trovata!", "error");
+    return;
+  }
+
+  const garaName = garaObj ? garaObj.name : (existing.garaName || "Gara");
+  const garaDate = garaObj ? garaObj.date : existing.date;
+  const title = `${garaName} — ${discipline}`;
+  const specifiche = `${discipline} • ${garaName}`;
+
+  if (btnSaveJoinGara) btnSaveJoinGara.disabled = true;
+
+  try {
+    if (existing) {
+      if (!isWorkoutOwnedByCurrentUser(existing)) {
+        showToast("Puoi modificare solo le tue gare!", "error");
+        return;
+      }
+
+      const updatedFields = {
+        date: garaDate,
+        garaId,
+        garaName,
+        discipline,
+        title,
+        specifiche,
+        tempiCarichi: resultTime,
+        notes,
+        updatedAt: serverTimestamp()
+      };
+
+      await setDoc(doc(db, "workouts", existing.id), updatedFields, { merge: true });
+      Object.assign(existing, {
+        date: garaDate,
+        garaId,
+        garaName,
+        discipline,
+        title,
+        specifiche,
+        tempiCarichi: resultTime,
+        notes
+      });
+      saveLocalWorkoutsCache();
+      showToast(`Gara ${discipline} aggiornata! 🏁`, "success");
+    } else {
+      const isCoach = (appRole === "allenatore" || (coachInfo && coachInfo.uid === currentUser.uid));
+      const isSamuele = (appRole === "admin" || (currentUser.email && currentUser.email.toLowerCase().includes("samuele")));
+
+      let authorId = currentUser.uid;
+      let authorName = currentUser.displayName || currentUser.email.split("@")[0];
+      let authorEmail = currentUser.email || "";
+
+      if (isCoach) {
+        authorId = (coachInfo && coachInfo.uid) ? coachInfo.uid : "allenatore";
+        authorName = currentUser.displayName || "Allenatore";
+        authorEmail = currentUser.email || "allenatore@atletica.it";
+      } else if (isSamuele) {
+        authorId = currentUser.uid;
+        authorName = currentUser.displayName || "Samuele";
+      }
+
+      const newWorkout = {
+        id: `workout_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        userId: authorId,
+        userName: authorName,
+        userEmail: authorEmail,
+        date: garaDate,
+        categories: ["gara"],
+        garaId,
+        garaName,
+        discipline,
+        title,
+        specifiche,
+        tempiCarichi: resultTime,
+        notes,
+        createdAt: new Date().toISOString()
+      };
+
+      await setDoc(doc(db, "workouts", newWorkout.id), {
+        ...newWorkout,
+        createdAt: serverTimestamp()
+      });
+
+      allWorkouts.unshift(newWorkout);
+      saveLocalWorkoutsCache();
+      showToast(`Gara ${discipline} aggiunta a "${garaName}"! 🏁`, "success");
+    }
+
+    closeJoinGaraModal();
+    refreshActiveViews();
+
+    if (dayDetailModal && !dayDetailModal.classList.contains("hidden") && currentModalDateIso) {
+      const dayDate = new Date(currentModalDateIso + "T00:00:00");
+      openDayDetailModal(dayDate, getDayWorkoutsForCurrentView(currentModalDateIso));
+    }
+  } catch (err) {
+    console.error("Errore salvataggio gara atleta:", err);
+    showToast("Errore salvataggio gara: " + err.message, "error");
+  } finally {
+    if (btnSaveJoinGara) btnSaveJoinGara.disabled = false;
+  }
 }
 
 // --- 23. PWA: SERVICE WORKER & INSTALLAZIONE COME APP ---
